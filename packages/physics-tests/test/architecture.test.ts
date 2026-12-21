@@ -96,8 +96,9 @@ const ALLOWED_INTERNAL_DEPS: Record<string, readonly string[]> = {
   '@ccs/tuning-system': ['@ccs/vehicle-data', '@ccs/physics-core', '@ccs/units'],
   '@ccs/telemetry': ['@ccs/physics-core', '@ccs/units'],
   '@ccs/physics-tests': ['*'],
-  '@ccs/game-client': ['@ccs/physics-core', '@ccs/units', '@ccs/vehicle-data', '@ccs/tuning-system', '@ccs/telemetry'],
-  '@ccs/benchmark': ['@ccs/physics-core', '@ccs/units', '@ccs/vehicle-data', '@ccs/tuning-system'],
+  '@ccs/game-client': ['@ccs/physics-core', '@ccs/units', '@ccs/vehicle-data', '@ccs/tuning-system', '@ccs/telemetry', '@ccs/dyno'],
+  '@ccs/benchmark': ['@ccs/physics-core', '@ccs/units', '@ccs/vehicle-data', '@ccs/tuning-system', '@ccs/dyno'],
+  '@ccs/dyno': ['@ccs/physics-core', '@ccs/units', '@ccs/vehicle-data'],
 };
 
 const THREE_ALLOWED = new Set(['@ccs/game-client']);

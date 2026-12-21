@@ -8,15 +8,16 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 
 | Paket | Görev | Durum |
 |---|---|---|
-| `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Araç alt sistemleri yok |
+| `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Aşama 2: `engine/` (MVEM + ECU), `drivetrain/` (PGS sürtünme çözücüsü, debriyaj, şanzıman, RWD/FWD/AWD), `differential/` |
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
 | `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: yalnızca kaynak (provenance) şeması ve doğrulayıcısı. Araç verisi yok |
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
-| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Oyun değil |
-| `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi ve rijit cisim adımı ölçümleri |
+| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Oyun değil |
+| `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi, rijit cisim, motor ve aktarma organı adımı ölçümleri |
+| `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi | Aşama 2: `npm run dyno` |
 | `@ccs/tuning-system` | Modifiye sistemi | Henüz oluşturulmadı (Aşama 5) |
 | `@ccs/telemetry` | Telemetri kaydı ve akışı | Henüz oluşturulmadı (Aşama 6) |
-| `tools/dyno`, `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 2, 5, 6) |
+| `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 5, 6) |
 
 Boş klasör veya iskelet dosya bilerek oluşturulmadı. Bir paket, ilk gerçek ve test edilmiş içeriğiyle birlikte eklenecek. Böylece yapılmamış bir iş yapılmış gibi görünmez.
 
@@ -82,10 +83,18 @@ Açısal durum ω yerine dünya çerçevesinde açısal momentum L olarak tutulu
 ### ADR-010 — Değişmez ihlalinde 'halt' politikası
 Oyun içinde NaN/Inf oluşursa simülasyon son geçerli duruma döner, durur ve hatayı gösterir. Bozuk durumla devam etmek veya hatayı sessizce düzeltmek yerine bu yol seçildi (MASTER_PROMPT §15.12, "hataları gizleme").
 
+### ADR-011 — Motor: ortalama değerli motor modeli (MVEM)
+Tork tablosu yerine hava yolu + yanma + pompalama + sürtünmeden oluşan bir model seçildi (R6). Gerekçe: motor parçaları (eksantrik, manifold, piston, gaz kelebeği) modelde fiziksel bir parametreye karşılık gelmeli (MASTER_PROMPT §2.1). Ayrıca rakım, sıcaklık, kısmi gaz ve motor freni tablo olmadan doğru yönde çıkar. Yayımlanmış tam gaz tork eğrisi, η_v kalibrasyonuyla (provenance: calibrated) modele bağlanır. Manifold yarı-statiktir; turbo eklendiğinde dinamik duruma geçilecek. Ayrıntı: [docs/physics/powertrain.md](../physics/powertrain.md).
+
+### ADR-012 — Aktarma organı: hız düzeyinde PGS sürtünme çözücüsü
+Debriyaj, LSD, motor iç sürtünmesi ve dişli kayıpları, açık tork formülü (T = C·sign Δω) yerine, kapasitesi sınırlı itmeler olarak projected Gauss–Seidel ile çözülür. Gerekçe: yapışma/kayma geçişi sert bir problemdir; açık formül kilit noktasında titrer ve 240 Hz'de kararsızdır. PGS her dt'de kararlıdır ve momentum korur. Vitesteyken giriş mili ayrı serbestlik derecesi değildir (rijit dişli); sistem 5–6 serbestlik derecelidir. Ölçülen maliyet: Powertrain.step ~7 µs. Aşama 3–4'te lastik ve fren aynı çözücüye eklenecek (fren = yere karşı sürtünme elemanı).
+
+### ADR-013 — Yeni bağımlılık kenarları: `@ccs/dyno`
+`tools/dyno` → physics-core; `game-client` → dyno (inceleme sayfası); `benchmark` → dyno (sentetik test verisi). Sentetik motor/aktarma verisi dyno paketinde durur; physics-core testleri kendi kopyasını kullanır, çünkü physics-core başka pakete bağımlı olamaz. Bu küçük tekrar bilinçli bir tercihtir.
+
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.
 - **Lastik birleşik kayma modeli** (MF'nin kendi ağırlık fonksiyonları mı, sürtünme elipsi mi?): Aşama 3.
-- **Motor modeli** (ortalama değerli motor modeli mi, tork tablosu mu?): Aşama 2. Bkz. [requirements-review.md](requirements-review.md) R6.
 - **Şasi burulma rijitliği nasıl modellenecek?** Aşama 3/5. Bkz. R5.
 
 ## 4. Komutlar
@@ -98,3 +107,4 @@ Oyun içinde NaN/Inf oluşursa simülasyon son geçerli duruma döner, durur ve 
 | `npm run dev` | Oyun istemcisini başlatır (Vite, http://localhost:5173) |
 | `npm run build` | Oyun istemcisinin production build'ini alır |
 | `npm run check` | typecheck + test + build |
+| `npm run dyno` | Sentetik motorun dyno tablosu ve kaymasız hızlanma koşusu |

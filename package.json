@@ -18,7 +18,8 @@
     "bench": "node tools/benchmark/src/run.ts",
     "dev": "npm run dev -w @ccs/game-client",
     "build": "npm run build -w @ccs/game-client",
-    "check": "npm run typecheck && npm run test && npm run build"
+    "check": "npm run typecheck && npm run test && npm run build",
+    "dyno": "node tools/dyno/src/cli.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

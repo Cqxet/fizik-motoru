@@ -47,6 +47,8 @@ Roll cage'in şasi rijitliğini değiştirmesi isteniyor. Ancak 6 serbestlik der
 
 ### R6 (Y) — Motor iç parçaları tork tablosu modeliyle fiziksel anlam taşıyamaz
 
+> **Durum (Aşama 2): çözüldü.** MVEM uygulandı (ADR-011, [powertrain.md](../physics/powertrain.md)). Termal model ve vuruntu sınırı hâlâ yok.
+
 Piston, krank, eksantrik, supap, silindir kapağı ve manifoldların "fiziksel karşılığı olmalı" (§2.1). Bir RPM–tork tablosu bu parçalara bağlanamaz; sonuç keyfi çarpanlara döner ve bu §2.1'i ihlal eder.
 
 **Öneri (Aşama 2):** Ortalama değerli motor modeli (mean-value engine model):

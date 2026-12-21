@@ -1,0 +1,16 @@
+{
+  "name": "@ccs/dyno",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Motor dinamometresi ve kaymasız hızlanma koşusu (grafikten bağımsız).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ccs/physics-core": "0.0.0"
+  }
+}

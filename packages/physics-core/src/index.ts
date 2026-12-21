@@ -36,6 +36,22 @@ export {
   type Acceleration,
 } from './integration/ode.ts';
 
+export { Table1D } from './math/table1d.ts';
+
+export * from './engine/air.ts';
+export * from './engine/engine-model.ts';
+export { Engine, validateEngineParams } from './engine/engine.ts';
+export {
+  calibrateVolumetricEfficiency,
+  type TorqueCurvePoint,
+  type CalibrationResult,
+} from './engine/calibration.ts';
+
+export * from './differential/differential.ts';
+export { FrictionSolver, invertSymmetric, type FrictionElement, type SolverResult } from './drivetrain/friction-solver.ts';
+export * from './drivetrain/drivetrain.ts';
+export { Powertrain, type DriverControls } from './drivetrain/powertrain.ts';
+
 export {
   World,
   type WorldOptions,

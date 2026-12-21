@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Custom Car Simulator — Aşama 2: Motor ve aktarma organı</title>
+    <style>
+      .viz-root {
+        color-scheme: dark;
+        --surface-1: #191919;
+        --page: #101214;
+        --text-primary: #efefef;
+        --text-secondary: #9c9c9c;
+        --grid: #2a2d31;
+        --axis: #4a4f56;
+        --series-1: #338ced;
+        --series-2: #e76624;
+      }
+      html, body { margin: 0; background: var(--page); color: var(--text-primary); font: 13px/1.45 system-ui, sans-serif; }
+      main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+      h1 { font-size: 16px; margin: 0 0 4px; }
+      h2 { font-size: 13px; margin: 18px 0 8px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+      p.note { margin: 0 0 10px; color: var(--text-secondary); max-width: 900px; }
+      .warn { color: #e0b456; }
+      a { color: var(--series-1); }
+      .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 14px; }
+      button, select { background: #22262b; color: var(--text-primary); border: 1px solid #3a4048; border-radius: 4px; padding: 4px 9px; font: inherit; }
+      button:hover, select:hover { border-color: #5a626c; }
+      .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+      .tile { background: var(--surface-1); border: 1px solid #262a2f; border-radius: 8px; padding: 10px 12px; }
+      .tile .label { color: var(--text-secondary); font-size: 12px; }
+      .tile .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .tile .sub { color: var(--text-secondary); font-size: 12px; }
+      .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 12px; }
+      .chart { position: relative; background: var(--surface-1); border: 1px solid #262a2f; border-radius: 8px; padding: 10px 12px 6px; min-width: 0; }
+      .chart-title { font-weight: 600; margin-bottom: 4px; }
+      .legend { display: flex; gap: 14px; color: var(--text-secondary); font-size: 12px; margin-bottom: 2px; }
+      .legend > span { display: inline-flex; align-items: center; gap: 6px; }
+      .key-line { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+      .chart svg { display: block; width: 100%; overflow: visible; }
+      .grid { stroke: var(--grid); stroke-width: 1; }
+      .axis { stroke: var(--axis); stroke-width: 1; }
+      .tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+      .axis-label { fill: var(--text-secondary); font-size: 11px; }
+      .direct-label { fill: var(--text-primary); font-size: 11px; }
+      .crosshair { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
+      .tooltip { position: absolute; width: 170px; pointer-events: none; background: #23262a; border: 1px solid #3a3f45; border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+      .tip-x { color: var(--text-secondary); margin-bottom: 3px; }
+      .tip-row { display: flex; align-items: center; gap: 6px; }
+      .tip-row strong { font-variant-numeric: tabular-nums; }
+      .tip-name { color: var(--text-secondary); }
+      details { margin-top: 10px; }
+      details summary { cursor: pointer; color: var(--text-secondary); }
+      table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 6px; }
+      th, td { padding: 2px 10px 2px 0; text-align: right; }
+      th { color: var(--text-secondary); font-weight: 500; }
+      .status { color: var(--text-secondary); margin-left: 6px; }
+    </style>
+  </head>
+  <body class="viz-root">
+    <main>
+      <h1>Aşama 2 — Motor ve aktarma organı</h1>
+      <p class="note">
+        Bütün değerler fizik çekirdeğinin ortalama değer motor modeli (MVEM) ve aktarma organı çözücüsü tarafından tarayıcıda hesaplanır.
+        <b class="warn">Motor ve araç verisi SENTETİKTİR</b> (atmosferik 3.0 L, 6 silindir; 1500 kg arkadan itişli) — gerçek bir aracın verisi değildir.
+        Hızlanma koşusunda <b class="warn">lastik modeli yoktur</b> (kaymasız kabul, Aşama 3'te gelecek); süreler bir performans iddiası değildir.
+        <a href="./">← Aşama 1 sayfası</a>
+      </p>
+
+      <div class="filters">
+        <label>Ortam
+          <select id="ambient">
+            <option value="isa" selected>ISA deniz seviyesi (15 °C, 101.3 kPa)</option>
+            <option value="alt2000">2000 m rakım (2 °C, 79.5 kPa)</option>
+            <option value="hot">Sıcak gün (40 °C, 101.3 kPa)</option>
+          </select>
+        </label>
+        <label>Gaz
+          <select id="throttle">
+            <option value="1" selected>%100</option>
+            <option value="0.5">%50</option>
+            <option value="0.25">%25</option>
+          </select>
+        </label>
+        <label>Vites değiştirme
+          <select id="shift">
+            <option value="7200" selected>7200 rpm</option>
+            <option value="6500">6500 rpm</option>
+            <option value="5500">5500 rpm</option>
+          </select>
+        </label>
+        <button id="run">Yeniden hesapla</button>
+        <span class="status" id="status"></span>
+      </div>
+
+      <div class="tiles" id="tiles"></div>
+
+      <h2>Motor dinamometresi (kararlı durum, krank)</h2>
+      <div class="grid2">
+        <div id="chart-torque"></div>
+        <div id="chart-power"></div>
+      </div>
+      <details>
+        <summary>Tablo görünümü</summary>
+        <div id="dyno-table"></div>
+      </details>
+
+      <h2>Kaymasız hızlanma koşusu (tam gaz kalkış, 3500 rpm)</h2>
+      <div class="grid2">
+        <div id="chart-speed"></div>
+        <div id="chart-rpm"></div>
+      </div>
+    </main>
+    <script type="module" src="/src/dyno-page.ts"></script>
+  </body>
+</html>

@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@ccs/physics-core": "0.0.0"
+    "@ccs/physics-core": "0.0.0",
+    "@ccs/dyno": "0.0.0"
   }
 }
