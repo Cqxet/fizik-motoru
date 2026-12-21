@@ -1,0 +1,13 @@
+{
+  "name": "@ccs/benchmark",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fizik çekirdeği için grafikten bağımsız performans ölçümleri (vitest bench).",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ccs/physics-core": "0.0.0"
+  }
+}

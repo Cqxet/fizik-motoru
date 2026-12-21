@@ -1,0 +1,29 @@
+{
+  "name": "custom-car-simulator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kendi fizik motoruyla çalışan araç dinamiği, modifiye ve sürüş simülasyonu.",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bench": "node tools/benchmark/src/run.ts",
+    "dev": "npm run dev -w @ccs/game-client",
+    "build": "npm run build -w @ccs/game-client",
+    "check": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

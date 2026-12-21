@@ -1,0 +1,13 @@
+{
+  "name": "@ccs/units",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Veri girişi ve arayüz katmanı için birim dönüşümleri. Fizik çekirdeği bu paketi kullanmaz.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

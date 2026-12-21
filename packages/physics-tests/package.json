@@ -1,0 +1,10 @@
+{
+  "name": "@ccs/physics-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paketler arası testler: mimari kuralları, entegre fizik senaryoları ve regresyon testleri.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

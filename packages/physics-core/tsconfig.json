@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Bilinçli olarak DOM yok: çekirdek window/document/performance gibi
+    // tarayıcı API'lerini kullanırsa tip denetimi başarısız olur.
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src", "test"]
+}

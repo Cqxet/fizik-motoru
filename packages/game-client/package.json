@@ -1,0 +1,21 @@
+{
+  "name": "@ccs/game-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Three.js / WebGL2 istemcisi. Aşama 0'da yalnızca donanım ve ortam kontrol sayfası.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ccs/physics-core": "0.0.0",
+    "@ccs/units": "0.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}
