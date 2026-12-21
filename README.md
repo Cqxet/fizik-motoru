@@ -2,7 +2,7 @@
 
 Kendi fizik motoruyla çalışan, gerçek araç verilerine dayalı araç dinamiği, modifiye ve sürüş simülasyonu. TypeScript, Three.js ve WebGL2 ile geliştiriliyor. Hazır fizik motoru kullanılmıyor.
 
-**Durum:** Aşama 7 (Three.js entegrasyonu) tamamlandı: `vehicle.html` sahnesinde BMW E46 M3 test pistinde klavyeyle sürülebiliyor (fren, el freni, vites, telemetri CSV). Bkz. [Aşama 7 raporu](docs/test-reports/phase-7.md).
+**Durum:** Aşama 8 (garaj ve oyun sistemleri) tamamlandı: `garage.html`'de parça satın alma ve takma, ayar profilleri (sürüş yüksekliği, kamber, toe, amortisör, viraj demiri, lastik basıncı), drag/pist/drift hazır ayarları ve ölçümleri, garajı kaydetme; kurulum `vehicle.html`'de sürülebiliyor. Bkz. [Aşama 8 raporu](docs/test-reports/phase-8.md).
 
 ## Başlangıç
 

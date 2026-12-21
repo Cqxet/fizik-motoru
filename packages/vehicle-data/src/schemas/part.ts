@@ -14,9 +14,13 @@
  *
  * Bütün fiziksel sayılar `Sourced` kayıtlarıdır (provenance.ts) ve SI'dır.
  */
+import type { COMPOUNDS } from '@ccs/physics-core';
 import { validateProvenance, type ProvenanceIssue, type Sourced } from './provenance.ts';
+import { AXLE_ADJUSTMENT_KEYS, axleAdjustabilityIssues, type Axle, type PartAdjustment } from './adjustability.ts';
 
-export type Axle = 'front' | 'rear';
+export type { Axle } from './adjustability.ts';
+/** Fizik çekirdeğindeki lastik hamuru kütüphanesinin anahtarları (COMPOUNDS). */
+export type CompoundId = keyof typeof COMPOUNDS;
 export type Vec3Tuple = readonly [number, number, number];
 
 export const PART_CATEGORIES = ['engine', 'drivetrain', 'suspension', 'wheels-tires', 'brakes', 'aero', 'chassis'] as const;
@@ -67,6 +71,20 @@ export type PartEffect =
   /** Son çevrim (diferansiyel) oranı, arka aks. */
   | { readonly kind: 'finalDrive'; readonly ratio: Sourced }
   /**
+   * Arka aks diferansiyeli: plakalı LSD (differential.ts clutch-lsd).
+   * Kilitleme katsayıları k ∈ [0, 1); ön yük N·m.
+   */
+  | {
+      readonly kind: 'differential';
+      readonly preloadTorque: Sourced; readonly accelLocking: Sourced; readonly coastLocking: Sourced;
+    }
+  /**
+   * Lastik hamuru değişimi (aksın iki lastiği). Hamur parametreleri fizik
+   * çekirdeğinin COMPOUNDS kütüphanesinden gelir (oradaki değerler tahmini,
+   * göreceli karşılaştırma içindir). Ölçü ve MF katsayıları değişmez.
+   */
+  | { readonly kind: 'tireCompound'; readonly axle: Axle; readonly compound: CompoundId }
+  /**
    * Parçanın henüz modellenmemiş bir etkisi. Kurulum raporunda listelenir;
    * parça bu etkiyi varmış gibi sunmaz.
    */
@@ -92,11 +110,18 @@ export interface PartDefinition {
     /** Takılı olmaması gereken parça kimlikleri veya etiketleri. */
     readonly conflicts: readonly string[];
   };
+  /**
+   * Parçanın sağladığı ayar olanakları (Aşama 8; isteğe bağlı, şema sürümü
+   * 1 ile geriye uyumlu). Bkz. adjustability.ts.
+   */
+  readonly adjustments?: readonly PartAdjustment[];
   /** Oyun verisi; fizik çekirdeğine gitmez (R14). */
   readonly game?: { readonly priceEur?: Sourced };
 }
 
 const BARE_NUMBER_OK = new Set(['schemaVersion']);
+/** Hamur anahtarları (çalışma zamanı denetimi için; physics-core'a tür dışı bağımlılık yaratmamak üzere burada). */
+const COMPOUND_IDS: Record<CompoundId, true> = { street: true, sport: true, semiSlick: true, slick: true, drift: true, rally: true };
 
 /**
  * Parçayı doğrular: kaynak kuralları (çıplak sayı yok, bilinmeyen kaynak yok)
@@ -137,9 +162,33 @@ export function validatePart(part: PartDefinition, knownSources: ReadonlySet<str
       case 'finalDrive':
         if (!(e.ratio.value > 0)) push(`${p}.ratio`, 'kesin pozitif olmalı');
         break;
+      case 'differential':
+        if (!(e.preloadTorque.value >= 0)) push(`${p}.preloadTorque`, 'negatif olamaz');
+        for (const k of ['accelLocking', 'coastLocking'] as const) if (!(e[k].value >= 0 && e[k].value < 1)) push(`${p}.${k}`, '[0, 1) aralığında olmalı');
+        break;
+      case 'tireCompound':
+        if (!(e.compound in COMPOUND_IDS)) push(`${p}.compound`, `bilinmeyen hamur: ${e.compound}`);
+        break;
       case 'notModeled':
         if (!e.description.trim()) push(`${p}.description`, 'açıklama zorunlu');
         break;
+    }
+  });
+  const seen = new Set<string>();
+  (part.adjustments ?? []).forEach((a, i) => {
+    const p = `adjustments[${i}]`;
+    if (a.axle !== 'front' && a.axle !== 'rear') push(`${p}.axle`, `bilinmeyen aks: ${a.axle}`);
+    for (const k of AXLE_ADJUSTMENT_KEYS) {
+      if (a.provides[k] === undefined) continue;
+      if (seen.has(`${a.axle}.${k}`)) push(p, `${a.axle} ${k} iki kez tanımlı`);
+      seen.add(`${a.axle}.${k}`);
+    }
+    issues.push(...axleAdjustabilityIssues(a.provides, `${p}.provides`));
+    // Delikli viraj demiri: parçanın kendi demir etkisi delik konumlarından biri olmalı.
+    const rates = a.provides.antiRollBarRates?.value;
+    const arb = part.effects.find((e) => e.kind === 'antiRollBar' && e.axle === a.axle);
+    if (rates && arb && arb.kind === 'antiRollBar' && !rates.some((r) => Math.abs(r - arb.rate.value) <= 1e-9 * Math.max(1, r))) {
+      push(`${p}.provides.antiRollBarRates`, 'parçanın viraj demiri etkisi delik konumlarından biri olmalı');
     }
   });
   return issues;

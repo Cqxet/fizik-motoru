@@ -30,6 +30,7 @@ import {
   type TireParams,
   type VehicleParams,
 } from '@ccs/physics-core';
+import type { Adjustability } from '../../schemas/adjustability.ts';
 import { E46_M3_EU_ESTIMATES as E } from './estimates.ts';
 import { E46_M3_EU_SPECS as S } from './specs.ts';
 
@@ -49,7 +50,9 @@ const BASE_MF: MagicFormulaCoefficients = {
 };
 
 export const E46_M3_SLOTS = [
-  'suspension-front', 'suspension-rear', 'wheels-front', 'wheels-rear', 'differential',
+  'suspension-front', 'suspension-rear', 'springs-front', 'springs-rear', 'top-mounts-front',
+  'anti-roll-bar-front', 'anti-roll-bar-rear', 'wheels-front', 'wheels-rear', 'tires-front', 'tires-rear',
+  'differential', 'final-drive',
   'roll-cage', 'seat-driver', 'seat-passenger', 'rear-wing', 'front-splitter', 'driver',
 ] as const;
 
@@ -59,6 +62,8 @@ export interface E46M3Model {
   /** Toplamı params.massProperties ile birebir aynı kütle elemanları (tekerlekler `wheel-FL` …). */
   readonly massElements: readonly MassElement[];
   readonly slots: readonly string[];
+  /** Seri araçta yapılabilen ayarlar (lastik basıncı, hizalama). */
+  readonly adjustability: Adjustability;
   /** Kalibrasyon: hedef tork noktalarında bağıl hata. */
   readonly torqueCalibrationErrors: readonly number[];
 }
@@ -193,7 +198,13 @@ export function e46M3EuModel(overrides: E46M3ModelOverrides = {}): E46M3Model {
     const a = i < 2 ? 0 : 1;
     return { name: `wheel-${['FL', 'FR', 'RL', 'RR'][i]}`, mass: wheelMass[a]!, centerOfMass: hub(i), inertia: thinRingYInertia(wheelMass[a]!, M.wheelGyrationRadiusRatio.value * R0[a]!, rimWidth[a]!) };
   });
-  const massElements = [...wheels, deriveBody(massProperties, wheels)];
+  const [sx, sy, sz] = M.frontSeatPosition.value;
+  const [six, siy, siz] = M.frontSeatInertia.value;
+  const seats: MassElement[] = [1, -1].map((side) => ({
+    name: side > 0 ? 'seat-driver' : 'seat-passenger', mass: M.frontSeat.value,
+    centerOfMass: new Vec3(sx, side * sy, sz), inertia: Mat3.diagonal(six, siy, siz),
+  }));
+  const massElements = [...wheels, ...seats, deriveBody(massProperties, [...wheels, ...seats])];
 
   const corner = (i: number): Omit<CornerParams, 'spring'> & { spring: { rate: number; motionRatio: number; preload: number } } => {
     const front = i < 2;
@@ -293,5 +304,15 @@ export function e46M3EuModel(overrides: E46M3ModelOverrides = {}): E46M3Model {
     abs: { ...E.generic.abs.value },
     tcs: { ...E.generic.tcs.value },
   };
-  return { id: 'bmw-e46-m3-coupe-eu-manual', params, massElements, slots: [...E46_M3_SLOTS], torqueCalibrationErrors: eng.errors };
+  return { id: 'bmw-e46-m3-coupe-eu-manual', params, massElements, slots: [...E46_M3_SLOTS], adjustability: e46Adjustability(), torqueCalibrationErrors: eng.errors };
+}
+
+function e46Adjustability(): Adjustability {
+  const A = E.adjustability;
+  const range = (min: typeof A.toeFrontMin, max: typeof A.toeFrontMin, step: typeof A.toeFrontMin) => ({ min, max, step });
+  return {
+    tirePressure: range(A.tirePressureMin, A.tirePressureMax, A.tirePressureStep),
+    front: { toe: range(A.toeFrontMin, A.toeFrontMax, A.alignmentStep) },
+    rear: { toe: range(A.toeRearMin, A.toeRearMax, A.alignmentStep), camber: range(A.camberRearMin, A.camberRearMax, A.alignmentStep) },
+  };
 }

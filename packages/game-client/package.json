@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Three.js / WebGL2 istemcisi: ortam kontrolü, dinamometre ve araç sahnesi (E46 M3, test pisti, klavye sürüşü, telemetri).",
+  "description": "Three.js / WebGL2 istemcisi: ortam kontrolü, dinamometre, araç sahnesi (E46 M3, test pisti, klavye sürüşü, telemetri) ve garaj (parça, ayar, disiplinler).",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -14,6 +14,7 @@
     "@ccs/dyno": "0.0.0",
     "@ccs/physics-core": "0.0.0",
     "@ccs/telemetry": "0.0.0",
+    "@ccs/tuning-system": "0.0.0",
     "@ccs/units": "0.0.0",
     "@ccs/vehicle-data": "0.0.0",
     "three": "^0.188.0"

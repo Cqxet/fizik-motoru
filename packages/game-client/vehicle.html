@@ -25,11 +25,11 @@
       <p class="note">
         Bütün hareket fizik çekirdeğinde hesaplanır (gövde + 4 süspansiyon köşesi + Magic Formula lastikleri + güç aktarımı, tek birleşik çözücü, 240 Hz).
         Görsel katman yalnızca okur. <b class="warn">Araç ve lastik verisi SENTETİKTİR</b> (≈1500 kg arkadan itişli sedan), gerçek bir aracın verisi değildir.
-        Fren, ABS ve aerodinamik Aşama 4’te. <a href="./dyno.html">Aşama 2 sayfası</a> · <a href="./">Aşama 1 sayfası</a>
+        Fren, ABS ve aerodinamik Aşama 4’te. <a href="./garage.html">Garaj (Aşama 8)</a> · <a href="./dyno.html">Aşama 2 sayfası</a> · <a href="./">Aşama 1 sayfası</a>
       </p>
 
       <div class="filters">
-        <label>Araç <select id="vehicle"><option value="e46" selected>BMW E46 M3 (AB, manuel)</option><option value="synthetic">Sentetik sedan</option></select></label>
+        <label>Araç <select id="vehicle"><option value="e46" selected>BMW E46 M3 (AB, manuel)</option><option value="garage">Garajdaki etkin kurulum</option><option value="synthetic">Sentetik sedan</option></select></label>
         <label>Senaryo <select id="scenario"></select></label>
         <label>Zemin
           <select id="surface">
@@ -42,6 +42,7 @@
         </label>
         <label>Lastik
           <select id="compound">
+            <option value="build">Kurulumdaki</option>
             <option value="street" selected>Sokak</option>
             <option value="sport">Spor</option>
             <option value="semiSlick">Yarı slick</option>
@@ -72,6 +73,7 @@
         <span class="status" id="status"></span>
       </div>
       <p id="desc"></p>
+      <p id="build-info" class="note"></p>
 
       <div class="stage">
         <div id="viewport"><div id="hint"></div></div>

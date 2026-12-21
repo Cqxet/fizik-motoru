@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 7** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 8** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -10,12 +10,12 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 |---|---|---|
 | `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Aşama 2: `engine/` (MVEM + ECU), `drivetrain/` (PGS sürtünme çözücüsü, debriyaj, şanzıman, RWD/FWD/AWD), `differential/`. Aşama 3: `collision/` (zemin sorgusu), `tires/` (MF 6.1, karkas geçici modeli, yüzeyler, hamurlar), `suspension/` (köşe, direksiyon), `vehicle/` (birleşik araç çözücüsü) |
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
-| `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: kaynak (provenance) şeması. Aşama 5: parça şeması (`schemas/part.ts`), BMW E46 M3 AB coupe manuel verisi (`vehicles/e46-m3-eu/`: kaynaklar, ölçülmüş değerler, tahmini değerler, fizik modeli) |
+| `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: kaynak (provenance) şeması. Aşama 5: parça şeması (`schemas/part.ts`), BMW E46 M3 AB coupe manuel verisi (`vehicles/e46-m3-eu/`: kaynaklar, ölçülmüş değerler, tahmini değerler, fizik modeli). Aşama 8: ayar olanakları şeması (`schemas/adjustability.ts`), E46 parça kataloğu (`parts/e46-m3-catalog.ts`, 21 genel parça, hepsi tahmini) |
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
-| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Aşama 7: araç seçimi (E46 M3 / sentetik), klavye sürüş girdisi modülü (`input/driver-input.ts`), test pisti (`scenes/test-track.ts`), telemetri CSV indirme. Oyun değil |
+| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Aşama 7: araç seçimi (E46 M3 / sentetik), klavye sürüş girdisi modülü (`input/driver-input.ts`), test pisti (`scenes/test-track.ts`), telemetri CSV indirme. Aşama 8: garaj mantığı (`garage/`: bütçe, envanter, tak/sök, sürümlü JSON kayıt, disiplin ölçütleri) ve `garage.html` |
 | `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi, rijit cisim, motor ve aktarma organı, bütün araç adımı ölçümleri |
-| `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi, test pisti | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç. Aşama 6: `proving-ground.ts` (programlanmış sürücüyle hızlanma, ara hızlanma, fren, en yüksek hız, skidpad) |
-| `@ccs/tuning-system` | Modifiye sistemi | Aşama 5: `buildVehicle` (temel araç + parçalar → VehicleParams, dinamik kütle, sürüş yüksekliği, parça etkileri), `checkCompatibility` |
+| `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi, test pisti | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç. Aşama 6: `proving-ground.ts` (programlanmış sürücüyle hızlanma, ara hızlanma, fren, en yüksek hız, skidpad). Aşama 8: mesafe işaretleri (402 m), skidpad aks kayma açıları |
+| `@ccs/tuning-system` | Modifiye sistemi ve ayar profilleri | Aşama 5: `buildVehicle` (temel araç + parçalar → VehicleParams, dinamik kütle, sürüş yüksekliği, parça etkileri), `checkCompatibility`. Aşama 8: ayar olanaklarının birleştirilmesi, `applySetup`/`validateSetup`/`currentSetup`, disiplin hazır ayarları |
 | `@ccs/telemetry` | Telemetri kaydı ve akışı | Aşama 6: `TelemetryRecorder` (fizik adımından bağımsız sabit frekanslı kanallar, istatistik, eşik geçişi, CSV), standart araç kanalları |
 | `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 5, 6) |
 
@@ -153,6 +153,13 @@ Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 - Test pisti zemini tek bir analitik fonksiyondur (yükseklik + analitik gradyan + yüzey türü); fizik ve görsel örgü aynı fonksiyonu kullanır. Yokuş yüksekliği eğim profilinin kesin integralidir (sayısal integral, adım sayısı değiştikçe süreksizlik yaratıyordu).
 - Fizik–görsel senkronizasyonu Aşama 1'deki gibi kalır: sabit 240 Hz adım, render `World.interpolatedReferencePose(alpha)` ile ara değer.
 - Web Worker kararı (R12) hâlâ açık: tek iş parçacığında E46 adımı tarayıcı dışında ölçüldüğü gibi bütçenin ≈ %3–4'ü.
+
+### ADR-022 — Garaj: ayar parça değildir; donanım ayar olanağını belirler
+- Ayar (setup) kütleyi değiştirmez; takılı donanımın izin verdiği sınırlar içinde parametre seçer. Hangi ayarın hangi aralıkta yapılabileceğini seri araç (`BaseVehicle.adjustability`) ve parçalar (`PartDefinition.adjustments`) belirler. Parçanın verdiği olanak aynı aks ve büyüklük için seri aracınkinin yerini alır; aynı olanağı iki parça veremez.
+- Geçersiz ayar sessizce kırpılmaz, hata verir. Parça değişince artık geçersiz olan ayar alanları ayıklanır ve kullanıcıya bildirilir.
+- Aynı fizik parametresini iki parça değiştiremez (uyumsuzluk); sonuç takılma sırasına bağlı olmamalı.
+- Ekonomi (bütçe, envanter, fiyat) ve kayıt biçimi `game-client/src/garage/` içinde saf işlevlerdir; fizik paketleri fiyatı görmez (R14). Kayıt `schemaVersion` taşır; okuyucu bir dönüştürücü tablosuyla eski sürümleri yükseltir, daha yeni sürümü reddeder, katalogda olmayan parça ve geçersiz ayarı atıp uyarır. Okunamayan kayıt silinmez.
+- Disiplin hazır ayarları genel kurallardır ve gerekçeleriyle döner; kalibre değildir. Ölçütler test pistindeki deneylerden gelir; uydurma puan yoktur.
 
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.

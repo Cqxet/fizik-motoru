@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Custom Car Simulator — Aşama 8: Garaj</title>
+    <link rel="stylesheet" href="/src/styles/viz.css" />
+    <style>
+      main { max-width: 1400px; }
+      .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+      @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #262a2f; vertical-align: top; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .cat { color: var(--text-secondary); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding-top: 10px; }
+      button { margin: 1px 2px; }
+      .ctl { display: grid; grid-template-columns: 210px 1fr 150px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
+      .ctl input { width: 100%; }
+      #messages div { margin: 2px 0; }
+      .bad { color: #dc3c3d; }
+      .ok { color: #3fae6a; }
+      ul.compact { margin: 4px 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
+      .tiles { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .tile .value { font-size: 18px; }
+    </style>
+  </head>
+  <body class="viz-root">
+    <main>
+      <h1>Aşama 8 — Garaj, ayar profilleri ve sürüş disiplinleri</h1>
+      <p class="note">
+        Parçalar fizik çekirdeğine gerçek bileşen olarak girer: kütle, kütle merkezi ve atalet her değişiklikte yeniden hesaplanır; yay, amortisör, viraj demiri, jant, lastik hamuru, diferansiyel, son çevrim ve aero elemanları modellenmiştir.
+        <b class="warn">Katalogdaki parçalar geneldir, gerçek ürün değildir; bütün değerleri ve fiyatları tahminidir.</b>
+        Fiyat yalnızca oyun ekonomisidir, fiziğe girmez. Garaj tarayıcıda (localStorage) saklanır.
+        <a href="./vehicle.html?vehicle=garage">Etkin kurulumla sür</a> · <a href="./vehicle.html">Araç sayfası</a>
+      </p>
+
+      <div class="filters">
+        <label>Kurulum <select id="build"></select></label>
+        <button id="new">Yeni</button>
+        <button id="dup">Kopyala</button>
+        <button id="rename">Adlandır</button>
+        <button id="delete">Sil</button>
+        <span class="status">Bütçe: <b id="budget"></b></span>
+        <button id="export">Garajı indir (JSON)</button>
+        <label class="button">Garaj yükle <input type="file" id="import" accept="application/json,.json" hidden /></label>
+        <button id="reset">Garajı sıfırla</button>
+      </div>
+      <div id="messages"></div>
+
+      <div class="tiles" id="tiles"></div>
+
+      <div class="cols">
+        <section>
+          <h2>Parça kataloğu</h2>
+          <table id="catalog"></table>
+        </section>
+        <section>
+          <h2>Takılı parçalar</h2>
+          <table id="installed"></table>
+          <ul class="compact" id="notmodeled"></ul>
+
+          <h2>Ayar profili</h2>
+          <ul class="compact" id="adjustability"></ul>
+          <div id="controls"></div>
+          <div class="filters">
+            <label>Hazır ayar <select id="preset"></select></label>
+            <button id="apply-preset">Uygula</button>
+            <button id="stock-setup">Kurulum değerlerine dön</button>
+          </div>
+          <ul class="compact" id="rationale"></ul>
+
+          <h2>Disiplin ölçümü</h2>
+          <div class="filters">
+            <label>Disiplin <select id="discipline"></select></label>
+            <button id="measure">Ölç</button>
+            <span class="status" id="measure-status"></span>
+          </div>
+          <table id="metrics"></table>
+          <p class="note">Ölçütler test pistindeki deneylerden gelir (402 m kalkış, 30.48 m skidpad, 100–0 fren). Mutlak değerler modelin tahmini parametrelerine bağlıdır; kurulumları karşılaştırmak içindir. Tur zamanı yoktur.</p>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/garage-page.ts"></script>
+  </body>
+</html>

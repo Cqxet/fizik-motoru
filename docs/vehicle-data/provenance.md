@@ -39,3 +39,7 @@ Araç ve parça dosyalarındaki her fiziksel sayı bir `Sourced` kaydıdır:
 2. Pazar sürümü (AB / ABD) açıkça seçilir ve bütün kaynaklar o sürüme göre toplanır. **Seçim (2026-12-21): AB coupe, 6 vites manuel.** Birincil kaynak BMW AG veri sayfası; ABD kaynakları yalnızca pazardan bağımsız değerler için ve notla.
 3. Kalibrasyonla değişen bir parametrenin önceki değeri ve hangi teste göre değiştiği `note` alanına yazılır.
 4. Şimdilik doğrulama testlerde yapılıyor (`vehicle-data/test/e46-m3-eu.test.ts`, `physics-tests/test/e46-m3.test.ts`); ayrı `tools/vehicle-validator` aracı henüz yazılmadı.
+
+## Parça kataloğu (Aşama 8)
+
+`packages/vehicle-data/src/parts/e46-m3-catalog.ts` içindeki parçalar geneldir: gerçek bir markanın ürünü değildir ve gerçek ürün verisi gibi sunulmaz. Bütün sayıları (kütle, konum, yay, amortisör, aero alanları, ayar aralıkları, fiyat) `estimated` olarak, varsayımı notunda yazılı biçimde tutulur; `catalog.test.ts` katalogda başka sınıf bulunmadığını denetler. Gerçek bir ürün eklenecekse değerleri üretici belgesinden `measured` olarak, kaynağıyla girilmelidir. Fiyatlar oyun ekonomisi içindir, piyasa fiyatı değildir.

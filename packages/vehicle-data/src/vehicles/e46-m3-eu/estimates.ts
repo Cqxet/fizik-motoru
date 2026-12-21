@@ -30,6 +30,14 @@ export const E46_M3_EU_ESTIMATES = {
     spinInertiaFront: est(1.35, 'kg*m^2', 'Tekerlek takımı + disk + göbek; 0.33 m yarıçaplı 21 kg takım için.', 0.2),
     spinInertiaRear: est(1.55, 'kg*m^2', 'Arka takım + disk + aks mili payı.', 0.2),
     wheelGyrationRadiusRatio: est(0.85, '1', 'Tekerlek takımı kütle elemanı için ince çember yarıçapı / lastik yarıçapı (gövde ataletine katkı).', 0.1),
+    /**
+     * Ön koltuklar (Aşama 8): gövdeden ayrı kütle elemanı olarak modellenir ki
+     * koltuk değiştiren parçalar seri koltuğu gerçekten çıkarabilsin. Toplam
+     * kütle, kütle merkezi ve atalet değişmez (gövde elemanı buna göre türetilir).
+     */
+    frontSeat: est(22, 'kg', 'Seri spor koltuk (ray, mekanizma ve kumaş/deri döşeme dahil). Yayımlanmıyor; bu sınıf koltuklar için tipik 18–28 kg.', 5),
+    frontSeatPosition: est([1.2, 0.37, 0.42] as const, 'm', 'Koltuk kütle merkezi (referans: arka aks altında zemin). Sol direksiyonlu araçta sürücü y > 0. Dingil mesafesi 2.731 m olan coupe için ölçeklenmiş tipik konum.'),
+    frontSeatInertia: est([1.1, 1.0, 0.6] as const, 'kg*m^2', 'Koltuğun kendi kütle merkezi etrafında köşegen atalet; 0.55×0.5×0.95 m kutu yaklaşımı.'),
   },
   suspension: {
     rideFrequencyFront: est(1.5, 'Hz', 'Yay sabiti bu sürüş frekansından türetildi: k_t = (2πf)²·m_asılı. Sportif binek araçlar için tipik 1.3–1.8 Hz.', 0.2),
@@ -86,6 +94,22 @@ export const E46_M3_EU_ESTIMATES = {
     gearboxEfficiency: est(0.97, '1', 'Manuel kutu tipik.', 0.01),
     finalDriveEfficiency: est(0.97, '1', 'Tipik.', 0.01),
     differentialLocking: est(0.35, '1', 'M Variable Diff Lock hız farkına duyarlıdır; model yalnızca tork duyarlı plakalı LSD içerir. Eşdeğer kilitleme katsayısı tahmini; bu bir model yaklaşımıdır.', 0.15),
+  },
+  /**
+   * Seri araçta yapılabilen ayarlar (Aşama 8). BMW fabrika hizalama
+   * toleranslarını burada doğrulamadık; aralıklar tahminidir.
+   */
+  adjustability: {
+    tirePressureMin: est(160e3, 'Pa', 'Oyun içi alt sınır (sıcak). Üretici etiketi doğrulanmadı; genel güvenli aralık.'),
+    tirePressureMax: est(320e3, 'Pa', 'Oyun içi üst sınır (sıcak). Lastik yanağındaki en büyük basınçtan küçük tutuldu (genel).'),
+    tirePressureStep: est(5e3, 'Pa', '0.05 bar adım; tipik dijital basınç göstergesi çözünürlüğü.'),
+    toeFrontMin: est(-0.3 * DEG, 'rad', 'Ön toe rot başlarından ayarlanır. Aralık tahmini (±0.3°).'),
+    toeFrontMax: est(0.3 * DEG, 'rad', 'Bkz. toeFrontMin.'),
+    toeRearMin: est(-0.1 * DEG, 'rad', 'Arka toe eksantrik cıvatayla ayarlanır (varsayım). Aralık tahmini.'),
+    toeRearMax: est(0.4 * DEG, 'rad', 'Bkz. toeRearMin.'),
+    camberRearMin: est(-2.5 * DEG, 'rad', 'Arka kamberin eksantrik cıvatayla ayarlandığı varsayıldı; aralık tahmini. Ön kamber seri araçta ayarlanamaz (kamber plakası gerekir).'),
+    camberRearMax: est(-1.0 * DEG, 'rad', 'Bkz. camberRearMin.'),
+    alignmentStep: est(0.05 * DEG, 'rad', 'Hizalama cihazı çözünürlüğü mertebesi (0.05°).'),
   },
   brakes: {
     pistonDiameterFront: est(0.057, 'm', 'Tek pistonlu yüzer kaliper (BMW verisi); piston çapı yayımlanmıyor.', 0.004),

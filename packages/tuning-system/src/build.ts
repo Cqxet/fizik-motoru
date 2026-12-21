@@ -18,6 +18,7 @@
  *  - Fiyat ve uyumluluk fizik parametrelerine hiç girmez (R14).
  */
 import {
+  COMPOUNDS,
   Mat3,
   Vec3,
   composeMassProperties,
@@ -27,7 +28,7 @@ import {
   type MassProperties,
   type VehicleParams,
 } from '@ccs/physics-core';
-import type { Axle, PartDefinition, PartEffect, SourcedMassElement } from '@ccs/vehicle-data';
+import { AXLE_ADJUSTMENT_KEYS, type Adjustability, type AxleAdjustability, type Axle, type PartDefinition, type PartEffect, type SourcedMassElement } from '@ccs/vehicle-data';
 import { checkCompatibility, type CompatibilityIssue } from './compatibility.ts';
 
 /** Köşe sırası [FL, FR, RL, RR]; kütle elemanı adları buna uyar. */
@@ -51,6 +52,8 @@ export interface BaseVehicle {
   readonly massElements: readonly MassElement[];
   /** Araçta bulunan yuvalar. */
   readonly slots: readonly string[];
+  /** Seri araçta yapılabilen ayarlar (Aşama 8). Yoksa yalnızca parçaların verdiği ayarlar. */
+  readonly adjustability?: Adjustability;
 }
 
 export interface BuildReport {
@@ -59,11 +62,20 @@ export interface BuildReport {
   readonly massDelta: number;
   /** Takılı parçaların modellenmemiş etkileri: "parça adı: açıklama". */
   readonly notModeled: readonly string[];
+  /** Statik ön aks yük payı (kütle merkezinden), 0..1. */
+  readonly frontWeightFraction: number;
 }
 
 export interface BuildResult {
   readonly params: VehicleParams;
   readonly report: BuildReport;
+  /**
+   * Bu kurulumda yapılabilen ayarlar: seri aracınkiler, parçaların
+   * sağladıklarıyla (aynı aks ve büyüklük için parça kazanır) birleşik.
+   */
+  readonly adjustability: Adjustability;
+  /** Her ayarı hangi parçanın sağladığı ("front.camber" → parça kimliği; seri: "seri"). */
+  readonly adjustmentSources: Readonly<Record<string, string>>;
 }
 
 export class IncompatibleBuildError extends Error {
@@ -115,6 +127,7 @@ export function buildVehicle(base: BaseVehicle, parts: readonly PartDefinition[]
       if (!elements.delete(name)) issues.push({ partId: part.id, message: `${part.name}: kaldırılacak kütle elemanı yok: ${name}` });
     }
   }
+  const adj = mergeAdjustability(base.adjustability, parts, issues);
   if (issues.length > 0) throw new IncompatibleBuildError(issues);
   for (const part of parts) {
     for (const e of part.massAdded) {
@@ -128,6 +141,7 @@ export function buildVehicle(base: BaseVehicle, parts: readonly PartDefinition[]
   const arb = { ...P.antiRollBars };
   const aero = [...P.aero.elements];
   let rearAxle = P.drivetrain.rearAxle;
+  const compounds = [...P.compounds] as Mutable4<VehicleParams['compounds'][number]>;
   const springAxles = new Map<Axle, { rate: number; rideHeightChange: number }>();
   const notModeled: string[] = [];
 
@@ -180,6 +194,16 @@ export function buildVehicle(base: BaseVehicle, parts: readonly PartDefinition[]
         if (!rearAxle) throw new IncompatibleBuildError([{ partId: part.id, message: `${part.name}: araçta arka aks diferansiyeli yok` }]);
         rearAxle = { ...rearAxle, finalDriveRatio: e.ratio.value };
         break;
+      case 'differential':
+        if (!rearAxle) throw new IncompatibleBuildError([{ partId: part.id, message: `${part.name}: araçta arka aks diferansiyeli yok` }]);
+        rearAxle = {
+          ...rearAxle,
+          differential: { type: 'clutch-lsd', preloadTorque: e.preloadTorque.value, accelLocking: e.accelLocking.value, coastLocking: e.coastLocking.value },
+        };
+        break;
+      case 'tireCompound':
+        for (const i of AXLE_CORNERS[e.axle]) compounds[i] = COMPOUNDS[e.compound];
+        break;
       case 'notModeled':
         notModeled.push(`${part.name}: ${e.description}`);
         break;
@@ -208,11 +232,60 @@ export function buildVehicle(base: BaseVehicle, parts: readonly PartDefinition[]
     name: parts.length > 0 ? `${P.name} + ${parts.map((p) => p.id).join(', ')}` : P.name,
     massProperties,
     corners: corners as unknown as VehicleParams['corners'],
+    compounds: compounds as unknown as VehicleParams['compounds'],
     antiRollBars: arb,
     aero: { elements: aero },
     drivetrain,
   };
-  return { params, report: { massProperties, massDelta: massProperties.mass - P.massProperties.mass, notModeled } };
+  const xF = corners[0]!.geometry.hubPosition.x, xR = corners[2]!.geometry.hubPosition.x;
+  const frontWeightFraction = (massProperties.centerOfMass.x - xR) / (xF - xR);
+  return {
+    params,
+    report: { massProperties, massDelta: massProperties.mass - P.massProperties.mass, notModeled, frontWeightFraction },
+    adjustability: adj.adjustability,
+    adjustmentSources: adj.sources,
+  };
+}
+
+/**
+ * Seri aracın ayar olanaklarını parçalarınkiyle birleştirir. Aynı aks ve
+ * büyüklük için iki parça olanak veriyorsa uyumsuzluk kaydı ekler.
+ */
+function mergeAdjustability(
+  base: Adjustability | undefined, parts: readonly PartDefinition[], issues: CompatibilityIssue[],
+): { adjustability: Adjustability; sources: Record<string, string> } {
+  const axles: Record<Axle, Record<string, unknown>> = { front: { ...(base?.front ?? {}) }, rear: { ...(base?.rear ?? {}) } };
+  const sources: Record<string, string> = {};
+  for (const axle of ['front', 'rear'] as const) {
+    for (const k of AXLE_ADJUSTMENT_KEYS) if (axles[axle][k] !== undefined) sources[`${axle}.${k}`] = 'seri';
+  }
+  if (base?.tirePressure) sources['tirePressure'] = 'seri';
+  const byPart = new Map<string, PartDefinition>();
+  for (const part of parts) {
+    for (const a of part.adjustments ?? []) {
+      for (const k of AXLE_ADJUSTMENT_KEYS) {
+        const v = a.provides[k];
+        if (v === undefined) continue;
+        const key = `${a.axle}.${k}`;
+        const other = byPart.get(key);
+        if (other && other.id !== part.id) {
+          issues.push({ partId: part.id, message: `${part.name}: ${key} ayarını ${other.name} zaten sağlıyor` });
+          continue;
+        }
+        byPart.set(key, part);
+        axles[a.axle][k] = v;
+        sources[key] = part.id;
+      }
+    }
+  }
+  return {
+    adjustability: {
+      front: axles.front as AxleAdjustability,
+      rear: axles.rear as AxleAdjustability,
+      ...(base?.tirePressure ? { tirePressure: base.tirePressure } : {}),
+    },
+    sources,
+  };
 }
 
 type Mutable4<T> = [T, T, T, T];

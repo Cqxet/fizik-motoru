@@ -10,6 +10,8 @@ import { COMPOUNDS, SURFACES, Vec3, Vehicle, World, type CompoundParams, type Su
 import { syntheticVehicle } from '@ccs/dyno';
 import { e46M3EuModel } from '@ccs/vehicle-data';
 import { TelemetryRecorder, standardVehicleChannels } from '@ccs/telemetry';
+import { defaultGarageContext, loadGarage } from './garage/context.ts';
+import { findBuild, resolveBuild } from './garage/garage.ts';
 import { DEFAULT_KEY_MAP, DriverInput, GEAR_DOWN_KEY, GEAR_UP_KEY, defaultDriverInputParams } from './input/driver-input.ts';
 import { renderLineChart, type Series } from './charts/line-chart.ts';
 import { physicsToThreePosition } from './rendering/coords.ts';
@@ -85,16 +87,33 @@ let paused = false;
 let stepTimeAcc = 0, stepCountAcc = 0, iterAcc = 0, iterMax = 0;
 
 let e46Cache: VehicleParams | null = null;
-function vehicleParams(compound: CompoundParams): VehicleParams {
+/** Garajdaki (localStorage) etkin kurulum: parçalar + ayar. Okunamazsa seri E46 ve uyarı. */
+function garageParams(): VehicleParams {
+  const ctx = defaultGarageContext();
+  const g = loadGarage(localStorage, ctx);
+  const saved = findBuild(g.state, g.state.activeBuildId!);
+  const note = g.error ? ` Garaj kaydı okunamadı (${g.error}); seri kurulum kullanılıyor.` : g.warnings.length ? ` Kayıt uyarıları: ${g.warnings.join(' ')}` : '';
+  $('build-info').textContent = `Garaj kurulumu: ${saved.name} (${saved.parts.length} parça).${note}`;
+  return resolveBuild(saved, ctx).params;
+}
+function vehicleParams(compound: CompoundParams | null): VehicleParams {
   // E46 modeli kurulumda motor kalibrasyonu yapar; bir kez kurulup saklanır.
-  const base = vehicleSel.value === 'e46' ? (e46Cache ??= e46M3EuModel().params) : syntheticVehicle();
-  return { ...base, compounds: [compound, compound, compound, compound] };
+  if (vehicleSel.value !== 'garage') $('build-info').textContent = '';
+  const base = vehicleSel.value === 'garage' ? garageParams()
+    : vehicleSel.value === 'e46' ? (e46Cache ??= e46M3EuModel().params) : syntheticVehicle();
+  // "Kurulumdaki": aracın kendi lastik hamurları (garajda takılı lastikler) korunur.
+  return compound ? { ...base, compounds: [compound, compound, compound, compound] } : base;
+}
+if (new URLSearchParams(location.search).get('vehicle') === 'garage') {
+  vehicleSel.value = 'garage';
+  compoundSel.value = 'build';
+  scenarioSel.value = 'track';
 }
 
 function createSim(): Sim {
   const scenario = scenarios.find((s) => s.id === scenarioSel.value)!;
   const surface = SURFACES[surfaceSel.value as keyof typeof SURFACES] as SurfaceParams;
-  const compound = COMPOUNDS[compoundSel.value as keyof typeof COMPOUNDS] as CompoundParams;
+  const compound = compoundSel.value === 'build' ? null : COMPOUNDS[compoundSel.value as keyof typeof COMPOUNDS] as CompoundParams;
   const ground = scenario.ground(surface);
   const world = new World({ invariantPolicy: 'halt', maxStepsPerFrame: 64 });
   const params = vehicleParams(compound);

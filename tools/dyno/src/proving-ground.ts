@@ -92,13 +92,18 @@ export interface VehicleAccelerationResult {
   /** Kalkıştan 1000 m süresi, s. */
   readonly standingKm: number | null;
   readonly maxSpeed: number;
+  /** İstenen mesafe işaretlerinde (m) varış zamanı ve hızı (m/s); ulaşılmayan null. */
+  readonly distanceMarks: Readonly<Record<number, { readonly time: number; readonly speed: number } | null>>;
 }
 
 /**
  * Duran araçtan tam gaz hızlanma. Debriyaj basılıyken motor kalkış devrine
  * getirilir (marş + gaz denetimi), sonra debriyaj bırakılır.
  */
-export function accelerationTest(params: VehicleParams, strategy: ShiftStrategy, thresholdsKmh: readonly number[], duration = 40, opts: TrackOptions & { onStep?: (s: Session, t: number) => void } = {}): VehicleAccelerationResult {
+export function accelerationTest(
+  params: VehicleParams, strategy: ShiftStrategy, thresholdsKmh: readonly number[], duration = 40,
+  opts: TrackOptions & { onStep?: (s: Session, t: number) => void; distances?: readonly number[] } = {},
+): VehicleAccelerationResult {
   const s = startSession(params, opts);
   const veh = s.veh, d = veh.powertrain.drivetrain;
   if (veh.tcs) veh.tcs.enabled = strategy.tcs;
@@ -107,6 +112,9 @@ export function accelerationTest(params: VehicleParams, strategy: ShiftStrategy,
   const x0 = veh.body.position.x, t0 = s.time;
   const times: Record<number, number | null> = {};
   for (const k of thresholdsKmh) times[k] = null;
+  const marks: Record<number, { time: number; speed: number } | null> = {};
+  const distances = opts.distances ?? [];
+  for (const d of distances) marks[d] = null;
   let gear = 1, shiftAt = -1, releaseAt = 0, km: number | null = null, vmax = 0, launching = true;
   drive(s, duration, (ss) => {
     const t = ss.time - t0;
@@ -128,10 +136,12 @@ export function accelerationTest(params: VehicleParams, strategy: ShiftStrategy,
     opts.onStep?.(ss, t);
     vmax = Math.max(vmax, v);
     for (const k of thresholdsKmh) if (times[k] === null && v >= k / 3.6) times[k] = t;
-    if (km === null && ss.veh.body.position.x - x0 >= 1000) km = t;
-    return km !== null && thresholdsKmh.every((k) => times[k] !== null);
+    const x = ss.veh.body.position.x - x0;
+    if (km === null && x >= 1000) km = t;
+    for (const dm of distances) if (marks[dm] === null && x >= dm) marks[dm] = { time: t, speed: v };
+    return km !== null && thresholdsKmh.every((k) => times[k] !== null) && distances.every((dm) => marks[dm] !== null);
   });
-  return { times, standingKm: km, maxSpeed: vmax };
+  return { times, standingKm: km, maxSpeed: vmax, distanceMarks: marks };
 }
 
 /** Belirtilen viteste, sabit hızdan tam gaz ara hızlanma (ör. 80–120 km/h, 4. vites). */
@@ -197,6 +207,13 @@ export interface SkidpadResult {
   /** Yarıçapı ±%3 içinde tutarken 1 s boyunca sürdürülen en büyük yanal ivme, m/s². */
   readonly lateralAcceleration: number;
   readonly speed: number;
+  /**
+   * En iyi pencerede ön ve arka aks ortalama kayma açıları, rad (mutlak
+   * değer, iki tekerleğin ortalaması). Fark (ön − arka) sınırdaki dengeyi
+   * gösterir: pozitif önden kayma (understeer), negatif arkadan kayma.
+   */
+  readonly frontSlipAngle: number;
+  readonly rearSlipAngle: number;
 }
 
 /**
@@ -210,7 +227,8 @@ export function skidpadTest(params: VehicleParams, radius: number, gear = 2, opt
   const v0 = Math.sqrt(0.3 * 9.81 * radius);
   setRolling(s, v0, gear);
   const ratio = params.steering.ratio, L = params.corners[0]!.geometry.hubPosition.x - params.corners[2]!.geometry.hubPosition.x;
-  let integ = 0, vTarget = v0, best = 0, window: number[] = [];
+  let integ = 0, vTarget = v0, best = 0, bestF = 0, bestR = 0;
+  const window: number[] = [], winF: number[] = [], winR: number[] = [];
   const dt = s.world.dt, winN = Math.round(1 / dt);
   let lost = 0;
   drive(s, 240, () => {
@@ -225,11 +243,21 @@ export function skidpadTest(params: VehicleParams, radius: number, gear = 2, opt
     const v = speedOf(ss.veh), r = ss.veh.body.angularVelocity.z;
     const R = r > 1e-6 ? v / r : Infinity;
     const ok = Math.abs(R / radius - 1) < 0.03;
+    const c = ss.veh.corners;
     window.push(ok ? v * r : NaN);
-    if (window.length > winN) window.shift();
-    if (window.length === winN && window.every((a) => !Number.isNaN(a))) best = Math.max(best, Math.min(...window));
+    winF.push((Math.abs(c[0]!.alpha) + Math.abs(c[1]!.alpha)) / 2);
+    winR.push((Math.abs(c[2]!.alpha) + Math.abs(c[3]!.alpha)) / 2);
+    if (window.length > winN) { window.shift(); winF.shift(); winR.shift(); }
+    if (window.length === winN && window.every((a) => !Number.isNaN(a))) {
+      const m = Math.min(...window);
+      if (m > best) {
+        best = m;
+        bestF = winF.reduce((a, b) => a + b, 0) / winN;
+        bestR = winR.reduce((a, b) => a + b, 0) / winN;
+      }
+    }
     lost = ok ? 0 : lost + dt;
     return ss.time > 20 && lost > 3;
   });
-  return { lateralAcceleration: best, speed: Math.sqrt(best * radius) };
+  return { lateralAcceleration: best, speed: Math.sqrt(best * radius), frontSlipAngle: bestF, rearSlipAngle: bestR };
 }
