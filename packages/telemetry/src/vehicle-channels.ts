@@ -20,6 +20,13 @@ export function standardVehicleChannels(): Channel<Vehicle>[] {
     { name: 'brake', unit: '1', sample: (v) => v.controls.brake },
     { name: 'steering', unit: 'rad', sample: (v) => v.controls.steering },
     { name: 'downforce', unit: 'N', sample: (v) => v.aeroState.downforce },
+    // Aşama 9: elektronik ve motor ısısı (araçta yoksa NaN).
+    { name: 'escActive', unit: '1', sample: (v) => (v.esc ? (v.esc.active ? 1 : 0) : NaN) },
+    { name: 'escYawRef', unit: 'rad/s', sample: (v) => (v.esc ? v.esc.referenceYawRate : NaN) },
+    { name: 'limiterActive', unit: '1', sample: (v) => (v.speedLimiter ? (v.speedLimiter.active ? 1 : 0) : NaN) },
+    { name: 'coolantTemp', unit: 'K', sample: (v) => v.engineThermal?.coolantTemperature ?? NaN },
+    { name: 'oilTemp', unit: 'K', sample: (v) => v.engineThermal?.oilTemperature ?? NaN },
+    { name: 'engineDamage', unit: '1', sample: (v) => v.engineThermal?.damage ?? NaN },
   ];
   CORNERS.forEach((c, i) => {
     ch.push(
@@ -28,6 +35,8 @@ export function standardVehicleChannels(): Channel<Vehicle>[] {
       { name: `kappa${c}`, unit: '1', sample: (v) => v.corners[i]!.kappa },
       { name: `alpha${c}`, unit: 'rad', sample: (v) => v.corners[i]!.alpha },
       { name: `tireTemp${c}`, unit: 'K', sample: (v) => v.corners[i]!.tireTemperature },
+      { name: `tireCarcassTemp${c}`, unit: 'K', sample: (v) => v.corners[i]!.tireCarcassTemperature },
+      { name: `tirePressure${c}`, unit: 'Pa', sample: (v) => v.corners[i]!.tirePressure },
       { name: `discTemp${c}`, unit: 'K', sample: (v) => v.brakes.discTemperature[i]! },
     );
   });

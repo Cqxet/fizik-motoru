@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 8** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 9** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -8,7 +8,7 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 
 | Paket | Görev | Durum |
 |---|---|---|
-| `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Aşama 2: `engine/` (MVEM + ECU), `drivetrain/` (PGS sürtünme çözücüsü, debriyaj, şanzıman, RWD/FWD/AWD), `differential/`. Aşama 3: `collision/` (zemin sorgusu), `tires/` (MF 6.1, karkas geçici modeli, yüzeyler, hamurlar), `suspension/` (köşe, direksiyon), `vehicle/` (birleşik araç çözücüsü) |
+| `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Aşama 2: `engine/` (MVEM + ECU), `drivetrain/` (PGS sürtünme çözücüsü, debriyaj, şanzıman, RWD/FWD/AWD), `differential/`. Aşama 3: `collision/` (zemin sorgusu), `tires/` (MF 6.1, karkas geçici modeli, yüzeyler, hamurlar), `suspension/` (köşe, direksiyon), `vehicle/` (birleşik araç çözücüsü). Aşama 4: `brakes/`, `aerodynamics/`, `control/` (ABS, TCS). Aşama 9: `control/` ESC ve hız sınırlayıcı, `engine/engine-thermal.ts` (su/yağ ısısı, hasar), üç düğümlü lastik ısısı, `softbody/` (node-beam deformasyon katmanı, araca bağlı değil) |
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
 | `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: kaynak (provenance) şeması. Aşama 5: parça şeması (`schemas/part.ts`), BMW E46 M3 AB coupe manuel verisi (`vehicles/e46-m3-eu/`: kaynaklar, ölçülmüş değerler, tahmini değerler, fizik modeli). Aşama 8: ayar olanakları şeması (`schemas/adjustability.ts`), E46 parça kataloğu (`parts/e46-m3-catalog.ts`, 21 genel parça, hepsi tahmini) |
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
@@ -161,12 +161,25 @@ Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 - Ekonomi (bütçe, envanter, fiyat) ve kayıt biçimi `game-client/src/garage/` içinde saf işlevlerdir; fizik paketleri fiyatı görmez (R14). Kayıt `schemaVersion` taşır; okuyucu bir dönüştürücü tablosuyla eski sürümleri yükseltir, daha yeni sürümü reddeder, katalogda olmayan parça ve geçersiz ayarı atıp uyarır. Okunamayan kayıt silinmez.
 - Disiplin hazır ayarları genel kurallardır ve gerekçeleriyle döner; kalibre değildir. Ölçütler test pistindeki deneylerden gelir; uydurma puan yoktur.
 
+### ADR-023 — İleri simülasyon: elektronikler ayrı modül, deformasyon ayrı katman
+- ESC ve hız sınırlayıcı, ABS ve TCS gibi yalnızca algılayıcıları (tekerlek hızları, yalpa hızı, direksiyon açısı) gören ayrı modüllerdir (MASTER_PROMPT §8). ESC'nin fren isteği ABS'nin girişine verilir; ESC frenlemesi de kilitlenmeden korunur. ESC FMVSS 126 sinüs + bekleme ölçütleriyle doğrulanır.
+- Motor ısısı ve hasarı motor modelinden ayrı bir modüldür; motor modeline yalnızca iki çarpan (yanma ve sürtünme) üzerinden etki eder. Bütün katsayılar tahminidir.
+- Lastik ısıl modeli tek düğümlü (varsayılan) veya üç düğümlüdür (`thermal.layered`); üç düğümlüde etkin şişirme basıncı iç hava sıcaklığından hesaplanır ve Magic Formula'ya girer.
+- Node-beam deformasyonu R5 kararı gereği araç dinamiğinden ayrı bir katmandır (`softbody/`): kendi alt adımlı entegratörü ve enerji muhasebesi vardır, araç gövdesine henüz bağlı değildir. Açık entegrasyon 180 düğümde bile 240 Hz bütçesini aşıyor (Aşama 9 raporu); gerçek zamanlı kullanım için örtük entegrasyon, kaba kafes veya Worker/WASM kararı açıktır.
+
 ### Açık kararlar (henüz verilmedi)
-- **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.
-- **Şasi burulma rijitliği nasıl modellenecek?** Aşama 3'te modellenmedi (gövde rijit). Aşama 5'te (parça sistemi) veya Aşama 9'da (node-beam) karar verilecek. Bkz. R5.
+- **Fizik Web Worker'da mı çalışacak?** Araç adımı tek iş parçacığında bütçenin ≈ %4'ü; node-beam katmanı ve garajdaki ölçümler (birkaç saniye) Worker gerektirebilir.
+- **Node-beam gerçek zamanlı nasıl olacak?** Örtük entegrasyon, kaba kafes (≈ 50–100 düğüm) veya WebAssembly. Aşama 9'da ölçüldü, karar verilmedi.
+- **Şasi burulma rijitliği nasıl modellenecek?** Gövde rijit. Aşama 9'da node-beam katmanı kuruldu ama gövdeye bağlanmadı; roll cage gibi parçaların rijitlik etkisi bu bağlantıyı bekliyor. Bkz. R5.
 - **Kinematik süspansiyon (ani merkez göçü, gerçek bağlantı geometrisi):** Aşama 5'te E46 geometrisi verisi gelince, tek doğrultulu modelin yetip yetmediği o verilerle sınanacak.
 
-## 4. Komutlar
+## 4. Yol haritası
+
+Aşama 0–9 ana gereksinim belgesindeki (`MASTER_PROMPT.md`) plandır. Sonrası kullanıcının isteğiyle eklendi:
+
+- **Aşama 10 — Garajda canlı 3B görünüm:** garaj sayfasında parça ve ayar değişikliklerini anında gösteren 3B araç. Görünüm fizik modelinin hesapladığı duruşu (sürüş yüksekliği, kamber) gösterir; jant, lastik, kanat, splitter, roll cage ve koltuk ayrı düğümlerdir. Gövde: açık lisanslı (CC0/CC-BY) GLB ya da Blender'da betikle üretilmiş model. Ayrıntı: Aşama 9 raporu, "Aşama 10 hedefleri".
+
+## 5. Komutlar
 
 | Komut | Ne yapar |
 |---|---|

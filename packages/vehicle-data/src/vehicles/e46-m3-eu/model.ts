@@ -89,6 +89,7 @@ function tire(name: string, radius: number, fnom: number, gripScale: number, lon
     thermal: {
       heatCapacity: g.heatCapacity, slipHeatFraction: g.slipHeatFraction, rollingHeatFraction: g.rollingHeatFraction,
       convection: { h0: g.convectionH0, h1: g.convectionH1, area: g.convectionArea }, roadConductance: g.roadConductance,
+      layered: E.generic.tireLayeredThermal.value,
     },
   };
 }
@@ -303,6 +304,9 @@ export function e46M3EuModel(overrides: E46M3ModelOverrides = {}): E46M3Model {
     },
     abs: { ...E.generic.abs.value },
     tcs: { ...E.generic.tcs.value },
+    esc: { ...E.generic.esc.value },
+    engineThermal: E.generic.engineThermal.value,
+    speedLimiter: { ...E.generic.speedLimiter.value, maxSpeed: S.performance.topSpeedLimited.value },
   };
   return { id: 'bmw-e46-m3-coupe-eu-manual', params, massElements, slots: [...E46_M3_SLOTS], adjustability: e46Adjustability(), torqueCalibrationErrors: eng.errors };
 }

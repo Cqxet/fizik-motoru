@@ -302,6 +302,9 @@ function renderTiles(frameMs: number): void {
     tile('Fizik adımı', `${stepUs.toFixed(0)} µs`, `bütçe 4167 µs · ${world.dt * 1000 > 0 ? (1 / world.dt).toFixed(0) : '?'} Hz`),
     tile('Çözücü', `${iters.toFixed(1)} yineleme`, `en çok ${iterMax} · n = ${veh.dimension}`),
     tile('Simülasyon', `${(world.time - sim.t0).toFixed(1)} s`, `kare ${frameMs.toFixed(1)} ms`),
+    ...(veh.engineThermal ? [tile('Motor ısısı', `su ${(veh.engineThermal.coolantTemperature - 273.15).toFixed(0)} °C`, `yağ ${(veh.engineThermal.oilTemperature - 273.15).toFixed(0)} °C · hasar %${(veh.engineThermal.damage * 100).toFixed(1)}`)] : []),
+    tile('Lastik (sol ön)', `${(veh.corners[0]!.tirePressure / 1e5).toFixed(2)} bar`, `sırt ${(veh.corners[0]!.tireTemperature - 273.15).toFixed(0)} °C · karkas ${(veh.corners[0]!.tireCarcassTemperature - 273.15).toFixed(0)} °C`),
+    tile('Elektronik', [veh.abs?.mode.some((m) => m !== 'off') ? 'ABS' : '', veh.tcs?.active ? 'TCS' : '', veh.esc?.active ? 'ESC' : '', veh.speedLimiter?.active ? 'sınır' : ''].filter(Boolean).join(' · ') || '—', 'devredeki sistemler'),
   ].join('');
   const st = $('status');
   if (world.halted) { st.className = 'status bad'; st.textContent = `Durduruldu: ${world.lastError?.message ?? ''}`; }

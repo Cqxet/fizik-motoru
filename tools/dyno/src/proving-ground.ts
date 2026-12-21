@@ -19,6 +19,10 @@ const RPM = (2 * Math.PI) / 60;
 export interface TrackOptions {
   readonly hz?: number;
   readonly surface?: SurfaceParams;
+  /** ESC açık/kapalı (araçta varsa; verilmezse araçtaki varsayılan: açık). */
+  readonly esc?: boolean;
+  /** Hız sınırlayıcı açık/kapalı (araçta varsa; verilmezse açık). */
+  readonly speedLimiter?: boolean;
 }
 
 export interface Session {
@@ -36,6 +40,8 @@ export function startSession(params: VehicleParams, opts: TrackOptions = {}): Se
   const veh = new Vehicle(params, new FlatGround(opts.surface ?? SURFACES.dryAsphalt));
   veh.attach(world);
   veh.placeOnGround(0, 0, 0);
+  if (opts.esc !== undefined && veh.esc) veh.esc.enabled = opts.esc;
+  if (opts.speedLimiter !== undefined && veh.speedLimiter) veh.speedLimiter.enabled = opts.speedLimiter;
   const s: Session = { world, veh, time: 0 };
   drive(s, 1, () => ({ ignition: false, handbrake: 1 }));
   return s;
@@ -183,8 +189,8 @@ export function brakingTest(params: VehicleParams, fromKmh: number, opts: TrackO
 
 /**
  * En yüksek hız: 6. viteste (veya verilen viteste) tam gaz, ivme 0.005 m/s²
- * altına inene kadar. Elektronik hız sınırlayıcı MODELLENMEDİ: sonuç aracın
- * fiziksel (sınırsız) en yüksek hızıdır.
+ * altına inene kadar. Araçta hız sınırlayıcı varsa açıktır (Aşama 9);
+ * fiziksel (sınırsız) en yüksek hız için `{ speedLimiter: false }`.
  */
 export function topSpeedTest(params: VehicleParams, gear: number, startKmh = 200, opts: TrackOptions = {}): number {
   const s = startSession(params, opts);
@@ -260,4 +266,108 @@ export function skidpadTest(params: VehicleParams, radius: number, gear = 2, opt
     return ss.time > 20 && lost > 3;
   });
   return { lateralAcceleration: best, speed: Math.sqrt(best * radius), frontSlipAngle: bestF, rearSlipAngle: bestR };
+}
+
+// ------------------------------------------------- ESC: FMVSS 126 manevraları
+
+const DEG = Math.PI / 180;
+
+/** Gövde z ekseni etrafında yalpa hızı, rad/s. */
+function yawRateOf(veh: Vehicle): number {
+  const R = veh.body.rotation, w = veh.body.angularVelocity;
+  return R.get(0, 2) * w.x + R.get(1, 2) * w.y + R.get(2, 2) * w.z;
+}
+
+export interface SlowlyIncreasingSteerResult {
+  /** 0.3 g yanal ivmeyi veren simit açısı (doğrusal bölgeye uydurma), rad. */
+  readonly steeringAt03g: number;
+  /** Ulaşılan en büyük yanal ivme, m/s². */
+  readonly maxLateralAcceleration: number;
+}
+
+/**
+ * Yavaş artan direksiyon (FMVSS 126 S7.6, sola): 80 km/h'de sabit hız,
+ * simit 13.5°/s ile artar, 0.55 g'ye (veya simit sınırına) kadar. A,
+ * 0.1–0.45 g aralığındaki noktalara doğrusal uydurmayla 0.3 g'deki açıdır.
+ */
+export function slowlyIncreasingSteerTest(params: VehicleParams, opts: TrackOptions & { gear?: number } = {}): SlowlyIncreasingSteerResult {
+  const s = startSession(params, opts);
+  const gear = opts.gear ?? 4;
+  const v0 = 80 / 3.6;
+  setRolling(s, v0, gear);
+  drive(s, 2, (ss) => ({ gear, throttle: Math.min(Math.max(0.2 + 0.5 * (v0 - speedOf(ss.veh)), 0), 1) }));
+  const t0 = s.time;
+  const pts: Array<[number, number]> = [];
+  let amax = 0, sw = 0;
+  drive(s, 40, (ss) => {
+    sw = 13.5 * DEG * (ss.time - t0);
+    return { gear, steering: sw, throttle: Math.min(Math.max(0.25 + 0.8 * (v0 - speedOf(ss.veh)), 0), 1) };
+  }, (ss) => {
+    const ay = speedOf(ss.veh) * yawRateOf(ss.veh);
+    amax = Math.max(amax, ay);
+    if (ay > 0.1 * G_STD && ay < 0.45 * G_STD) pts.push([sw, ay]);
+    return ay > 0.55 * G_STD || sw >= params.steering.maxSteeringWheelAngle;
+  });
+  // ay = a + b·sw doğrusal uydurma → sw(0.3 g)
+  const n = pts.length;
+  const mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+  const b = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+  return { steeringAt03g: mx + (0.3 * G_STD - my) / b, maxLateralAcceleration: amax };
+}
+
+const G_STD = 9.80665;
+
+export interface SineWithDwellResult {
+  readonly amplitude: number;
+  /** Dönüşün (ikinci yarım dalga) ilk yalpa hızı tepesi, rad/s (mutlak). */
+  readonly peakYawRate: number;
+  /** Direksiyon bitişinden (COS) 1.00 s ve 1.75 s sonra yalpa hızı / tepe. */
+  readonly yawRatio1000: number;
+  readonly yawRatio1750: number;
+  /** Direksiyon başlangıcından (BOS) 1.07 s sonra yanal yer değiştirme, m (ilk dönüş yönünde). */
+  readonly lateralDisplacement: number;
+  /** FMVSS 126 ölçütleri: oran ≤ 0.35 ve ≤ 0.20 (yer değiştirme ölçütü A ≥ 5·A₀ için ayrıca). */
+  readonly passesStability: boolean;
+}
+
+/**
+ * Sinüs + bekleme (FMVSS 126 S7.9): 80 km/h'den gaz bırakılarak, 0.7 Hz
+ * sinüs direksiyon; üçüncü çeyrekteki tepede 500 ms bekleme, sonra sıfıra.
+ * `direction` +1: önce sola. Debriyaj basılı (güç aktarımı etkisi yok).
+ */
+export function sineWithDwellTest(params: VehicleParams, amplitude: number, direction: 1 | -1 = 1, opts: TrackOptions = {}): SineWithDwellResult {
+  const s = startSession(params, opts);
+  const v0 = 81 / 3.6;
+  setRolling(s, v0, 5);
+  drive(s, 0.5, () => ({ gear: 5, clutch: 1 }));
+  const f = 0.7, T = 1 / f, dwell = 0.5;
+  const tEnd = T + dwell; // 0.75·T + dwell + 0.25·T
+  const steerAt = (t: number): number => {
+    if (t < 0) return 0;
+    if (t < 0.75 * T) return Math.sin(2 * Math.PI * f * t);
+    if (t < 0.75 * T + dwell) return -1;
+    if (t < tEnd) return Math.sin(2 * Math.PI * f * (t - dwell));
+    return 0;
+  };
+  const t0 = s.time;
+  const x0 = s.veh.body.position.clone();
+  const yaw0 = Math.atan2(s.veh.body.rotation.get(1, 0), s.veh.body.rotation.get(0, 0));
+  const hx = Math.cos(yaw0), hy = Math.sin(yaw0);
+  let peak = 0, r1000 = NaN, r1750 = NaN, lat = NaN;
+  drive(s, tEnd + 2, (ss) => ({ gear: 5, clutch: 1, steering: direction * amplitude * steerAt(ss.time - t0) }), (ss) => {
+    const t = ss.time - t0;
+    const r = direction * yawRateOf(ss.veh);
+    // İkinci (dönüş) yarım dalganın yönü −direction: tepe, 0.5·T'den sonra en negatif r.
+    if (t > 0.5 * T && t < tEnd + 0.5) peak = Math.max(peak, -r);
+    if (Number.isNaN(lat) && t >= 1.07) {
+      const dx = ss.veh.body.position.x - x0.x, dy = ss.veh.body.position.y - x0.y;
+      lat = direction * (-hy * dx + hx * dy);
+    }
+    if (Number.isNaN(r1000) && t >= tEnd + 1.0) r1000 = r;
+    if (Number.isNaN(r1750) && t >= tEnd + 1.75) r1750 = r;
+    return false;
+  });
+  const yawRatio1000 = peak > 0 ? Math.abs(r1000) / peak : NaN;
+  const yawRatio1750 = peak > 0 ? Math.abs(r1750) / peak : NaN;
+  return { amplitude, peakYawRate: peak, yawRatio1000, yawRatio1750, lateralDisplacement: lat, passesStability: yawRatio1000 <= 0.35 && yawRatio1750 <= 0.2 };
 }

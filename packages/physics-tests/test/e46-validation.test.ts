@@ -50,7 +50,7 @@ describe('E46 M3 performans doğrulaması (kaynaklı aralıklar)', () => {
   it(`skidpad (R = 30.48 m): ${TARGETS.skidpad.source}`, () => within(skidpadTest(p, 30.48).lateralAcceleration / G, TARGETS.skidpad.range), 60_000);
 
   it('en yüksek hız (sınırlayıcısız): BMW\'nin 250 km/h elektronik sınırının üstünde; güç dengesi ±%6', () => {
-    const v = topSpeedTest(p, 6);
+    const v = topSpeedTest(p, 6, 200, { speedLimiter: false });
     expect(v * 3.6).toBeGreaterThan(E46_M3_EU_SPECS.performance.topSpeedLimited.value * 3.6);
     // Denge: tekerlekteki güç = aero + yuvarlanma direnci gücü.
     const rho = airDensity(ISA_SEA_LEVEL.pressure, ISA_SEA_LEVEL.temperature);
@@ -63,6 +63,11 @@ describe('E46 M3 performans doğrulaması (kaynaklı aralıklar)', () => {
     const Peng = steadyState(p.engine, omegaE, 1, ISA_SEA_LEVEL).brakeTorque * omegaE;
     const eff = p.drivetrain.gearbox.efficiency * p.drivetrain.rearAxle!.finalDriveEfficiency;
     expect(Math.abs((Peng * eff) / Presist - 1)).toBeLessThan(0.06);
+  }, 60_000);
+
+  it('en yüksek hız (sınırlayıcı açık, Aşama 9): BMW\'nin 250 km/h sınırı ±%1', () => {
+    const v = topSpeedTest(p, 6, 200);
+    expect(Math.abs(v / E46_M3_EU_SPECS.performance.topSpeedLimited.value - 1)).toBeLessThan(0.01);
   }, 60_000);
 
   it('fizik frekansından bağımsızlık: 0–100 ve 1000 m, 240 ile 480 Hz arasında ±%2', () => {
@@ -78,7 +83,11 @@ describe('E46 M3 performans doğrulaması (kaynaklı aralıklar)', () => {
  * değerler gerekçesiyle güncellenir.
  */
 describe('E46 M3 regresyon (Aşama 6 değerleri, ±%1.5)', () => {
-  const SNAPSHOT = { accel0to100: 5.39, accel0to200: 17.14, standingKm: 24.05, braking100to0: 36.20, topSpeedKmh: 281.2, skidpadG: 0.877 };
+  // skidpadG Aşama 9'da 0.877 → 0.860: üç düğümlü lastik ısıl modelinde ince
+  // sırt yüzeyi uzun skidpad koşusunda (önden kayan araçta ön lastikler)
+  // tek düğümlü modelden hızlı ısınıp en iyi sıcaklığı aşıyor. Kaynaklı hedef
+  // aralığı (Edmunds 0.87 g, [0.84, 0.90]) içinde kalıyor.
+  const SNAPSHOT = { accel0to100: 5.39, accel0to200: 17.14, standingKm: 24.05, braking100to0: 36.20, topSpeedKmh: 281.2, skidpadG: 0.860 };
   const near = (v: number, ref: number): void => expect(Math.abs(v / ref - 1)).toBeLessThan(0.015);
   it('hızlanma, fren, en yüksek hız, skidpad', () => {
     const a = accelerationTest(p, strategy, [100, 200]);
@@ -86,7 +95,7 @@ describe('E46 M3 regresyon (Aşama 6 değerleri, ±%1.5)', () => {
     near(a.times[200]!, SNAPSHOT.accel0to200);
     near(a.standingKm!, SNAPSHOT.standingKm);
     near(brakingTest(p, 100).distance, SNAPSHOT.braking100to0);
-    near(topSpeedTest(p, 6) * 3.6, SNAPSHOT.topSpeedKmh);
+    near(topSpeedTest(p, 6, 200, { speedLimiter: false }) * 3.6, SNAPSHOT.topSpeedKmh);
     near(skidpadTest(p, 30.48).lateralAcceleration / G, SNAPSHOT.skidpadG);
   }, 120_000);
 });

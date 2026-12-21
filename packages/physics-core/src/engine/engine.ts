@@ -11,8 +11,10 @@
  *  - marş motoru,
  *  - toplam yakıt tüketimi.
  *
- * Henüz yok (açıkça): soğutma suyu / yağ sıcaklığı, yağ basıncı, motor hasarı,
- * vuruntu ve ateşleme avansı. Bkz. docs/test-reports/phase-2.md.
+ * Soğutma suyu / yağ sıcaklığı ve mekanik hasar ayrı modüldedir
+ * (engine-thermal.ts, Aşama 9); hasarın etkisi `combustionScale` ve
+ * `frictionScale` ile buraya gelir. Henüz yok: yağ basıncı, vuruntu ve
+ * ateşleme avansı.
  */
 import type { AmbientConditions } from './air.ts';
 import {
@@ -44,6 +46,9 @@ export class Engine {
   overrunCutActive = false;
   /** Toplam tüketilen yakıt, kg. */
   fuelUsed = 0;
+  /** Hasar etkisi (engine-thermal.ts): yanma torku ve sürtünme çarpanları. */
+  combustionScale = 1;
+  frictionScale = 1;
 
   private readonly air: AirPathResult = { manifoldPressure: 0, exhaustPressure: 0, airMassFlow: 0 };
 
@@ -98,11 +103,11 @@ export class Engine {
     const comb = combustion ? combustionTorqueFrom(p, this.air.airMassFlow, omega, lambda) : { torque: 0, fuel: 0 };
     const starter = inputs.starter && omega < p.starter.cutoutSpeed ? p.starter.torque : 0;
 
-    out.combustionTorque = comb.torque;
+    out.combustionTorque = comb.torque * this.combustionScale;
     out.pumpingTorque = pumpingTorque(p, this.air);
     out.starterTorque = starter;
-    out.driveTorque = comb.torque + out.pumpingTorque + starter;
-    out.frictionTorqueCapacity = frictionTorque(p, omega);
+    out.driveTorque = out.combustionTorque + out.pumpingTorque + starter;
+    out.frictionTorqueCapacity = frictionTorque(p, omega) * this.frictionScale;
     out.manifoldPressure = this.air.manifoldPressure;
     out.exhaustPressure = this.air.exhaustPressure;
     out.airMassFlow = this.air.airMassFlow;

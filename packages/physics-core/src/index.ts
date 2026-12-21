@@ -64,6 +64,9 @@ export * from './suspension/steering.ts';
 export * from './brakes/brakes.ts';
 export * from './control/abs.ts';
 export * from './control/tcs.ts';
+export * from './control/esc.ts';
+export * from './control/speed-limiter.ts';
+export * from './engine/engine-thermal.ts';
 export * from './aerodynamics/aero.ts';
 export * from './tires/tire-thermal.ts';
 export * from './vehicle/vehicle.ts';
@@ -75,3 +78,4 @@ export {
   type InvariantPolicy,
   type AdvanceResult,
 } from './simulation/world.ts';
+export * from './softbody/node-beam.ts';

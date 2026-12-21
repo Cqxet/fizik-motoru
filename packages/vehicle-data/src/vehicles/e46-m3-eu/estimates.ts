@@ -153,6 +153,11 @@ export const E46_M3_EU_ESTIMATES = {
       QSY1: 0.011, QSY3: 0.0015, rollingResistanceReferenceSpeed: 16.7,
       heatCapacity: 6000, slipHeatFraction: 0.5, rollingHeatFraction: 1, convectionH0: 10, convectionH1: 6, convectionArea: 0.5, roadConductance: 20,
     }, 'karışık SI', 'Karkas, yuvarlanma direnci ve ısıl model katsayıları; Aşama 3–4 sentetik lastiğiyle aynı.'),
+    tireLayeredThermal: est({
+      surfaceHeatCapacity: 1000, carcassHeatCapacity: 4800, gasHeatCapacity: 90,
+      surfaceCarcassConductance: 40, carcassGasConductance: 7, gasRimConductance: 1.5,
+      sidewallConductance: { g0: 3, g1: 2 }, pressureReferenceTemperature: 320.15,
+    }, 'karışık SI', 'Üç düğümlü lastik ısıl modeli (Aşama 9). Toplam kapasite tek düğümlü modelle aynı mertebe (≈6 kJ/K); sırt yüzeyi ince bir kauçuk katmanı (kauçuk kötü iletken: sırt–karkas ≈ 40 W/K), iç hava ≈ 0.1 kg. Ayar basıncı (240 kPa, sıcak) iç hava 47 °C\'deyken (sokak hamurunun en iyi sıcaklığı) geçerli kabul edildi; başka hamurla lastikler kendi en iyi sıcaklığında başladığı için başlangıç basıncı ideal gaz yasasıyla farklıdır. Hepsi tahmini.'),
     suspension: est({
       damperFastToSlowRatio: 0.5, damperKneeSpeed: 0.1, bumpStopRate: 100e3, bumpStopProgressiveRate: 2e6, droopStopRate: 200e3,
     }, 'karışık SI', 'Amortisör yüksek hız eğimi, diz hızı ve tampon rijitlikleri; genel değerler.'),
@@ -170,5 +175,19 @@ export const E46_M3_EU_ESTIMATES = {
     tcs: est({
       sampleRate: 120, targetSlip: 0.1, kp: 3, ki: 10, brakeGain: 30e6, maxBrakePressure: 4e6, minReferenceSpeed: 2,
     }, 'karışık SI', 'DSC çekiş denetimi yerine genel TCS ayarı (sentetik).'),
+    esc: est({
+      sampleRate: 100, characteristicSpeed: 25, maxLateralAcceleration: 8.5, deadband: 0.03, deadbandRelative: 0.1,
+      pressureGain: 40e6, maxPressure: 8e6, throttleGain: 4, minSpeed: 5, understeerDelay: 0.25,
+    }, 'karışık SI', 'DSC yalpa denetimi yerine genel ESC ayarı (Aşama 9). Karakteristik hız ve yanal ivme tavanı modelin skidpad sonucuna (≈0.88 g) göre seçildi; kazançlar tahmini. BMW/Bosch DSC ayarı yayımlanmıyor.'),
+    engineThermal: est({
+      coolantHeatCapacity: 80e3, oilHeatCapacity: 15e3, wallHeatFraction: 0.45, frictionToOilFraction: 0.6,
+      oilCoolantConductance: 200, sumpConductance: { g0: 10, g1: 1.5 }, engineSurfaceConductance: 15,
+      radiator: { area: 0.35, ramFactor: 0.25, fanAirSpeed: 4, effectiveness: 0.7, pumpCapacityPerRadS: 12 },
+      thermostat: { openStart: 361.15, openFull: 373.15 }, fan: { on: 375.15, off: 369.15 },
+      damage: { overrevSpeed: 8600 * RPM, overrevRate: 40, coolantBoil: 398.15, overheatRate: 0.002, oilLimit: 423.15, oilRate: 0.002 },
+    }, 'karışık SI', 'Motor ısıl modeli ve hasar (Aşama 9). Hepsi tahmini: blok + su ≈ 80 kJ/K, yağ ≈ 15 kJ/K (≈5.5 L yağ + krank), yakıt enerjisinin işe dönmeyen kısmının %45\'i suya (benzinli motorlar için tipik), radyatör 0.35 m², pompa debisi 7000 d/d\'de ≈2.5 kg/s. Termostat 88–100 °C, fan 102/96 °C, basınçlı suyun kaynaması 125 °C, yağ sınırı 150 °C. Mekanik devir sınırı (supap yüzmesi) 8600 d/d (devir kesici 8000 d/d, BMW). Hasar hızları oyun dengesi için seçildi: 9000 d/d\'de 1 s ≈ %9 hasar.'),
+    speedLimiter: est({
+      kp: 0.3, ki: 0.2, band: 3, sampleRate: 50,
+    }, 'karışık SI', 'Hız sınırlayıcı kazançları (Aşama 9); sınır hızın kendisi BMW verisidir (specs.performance.topSpeedLimited).'),
   },
 } as const;

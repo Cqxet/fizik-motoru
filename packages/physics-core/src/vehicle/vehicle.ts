@@ -43,8 +43,11 @@ import { ISA_SEA_LEVEL, airDensity } from '../engine/air.ts';
 import { BrakeSystem, type BrakeSystemParams } from '../brakes/brakes.ts';
 import { Abs, type AbsParams } from '../control/abs.ts';
 import { Tcs, type TcsParams } from '../control/tcs.ts';
+import { Esc, type EscParams } from '../control/esc.ts';
+import { SpeedLimiter, type SpeedLimiterParams } from '../control/speed-limiter.ts';
+import { EngineThermal, type EngineThermalParams } from '../engine/engine-thermal.ts';
 import { NO_WIND, elementForce, validateAero, windAt, type AeroParams, type Wind } from '../aerodynamics/aero.ts';
-import { gripFactor, tireTemperatureStep } from '../tires/tire-thermal.ts';
+import { gripFactor, layeredTirePressure, layeredTireStep, tireTemperatureStep } from '../tires/tire-thermal.ts';
 import { createGroundSample, type Ground, type GroundSample } from '../collision/ground.ts';
 import { TireState, effectiveRollingRadius, verticalStiffness, type TireParams } from '../tires/tire.ts';
 import { combineScaling, validateCompound, type CompoundParams } from '../tires/compounds.ts';
@@ -77,6 +80,12 @@ export interface VehicleParams {
   /** ABS ve TCS denetleyicileri; null: araçta yok. */
   readonly abs: AbsParams | null;
   readonly tcs: TcsParams | null;
+  /** ESC (Aşama 9); verilmezse veya null: araçta yok. */
+  readonly esc?: EscParams | null;
+  /** Elektronik hız sınırlayıcı (Aşama 9); verilmezse veya null: yok. */
+  readonly speedLimiter?: SpeedLimiterParams | null;
+  /** Motor soğutma ve yağ ısısı, mekanik hasar (Aşama 9); verilmezse veya null: modellenmez. */
+  readonly engineThermal?: EngineThermalParams | null;
 }
 
 export interface VehicleControls extends DriverControls {
@@ -133,8 +142,13 @@ export interface CornerState {
   brakeTorque: number;
   /** Etkin yuvarlanma yarıçapı, m. */
   effectiveRadius: number;
-  /** Lastik (toplu) sıcaklığı, K. */
+  /** Lastik sıcaklığı, K: tek düğümlü modelde toplu, üç düğümlüde sırt yüzeyi (tutuş penceresi bununla). */
   tireTemperature: number;
+  /** Üç düğümlü modelde karkas ve iç hava sıcaklıkları, K (tek düğümlüde tireTemperature ile aynı). */
+  tireCarcassTemperature: number;
+  tireGasTemperature: number;
+  /** Etkin şişirme basıncı, Pa (üç düğümlüde iç hava sıcaklığıyla değişir). */
+  tirePressure: number;
   /** Temas yüzeyindeki kayma sürtünmesi gücü, W. */
   slipPower: number;
   /** Sıcaklık penceresinden gelen tutuş çarpanı. */
@@ -145,7 +159,8 @@ function createCornerState(): CornerState {
   return {
     q: 0, qDot: 0, inContact: false, Fz: 0, Fx: 0, Fy: 0, Mz: 0, kappa: 0, alpha: 0, gamma: 0, steer: 0, deflection: 0, vx: 0,
     contactPoint: new Vec3(), hubPosition: new Vec3(), axle: new Vec3(), surface: '', rollingResistanceTorque: 0,
-    brakeTorque: 0, effectiveRadius: 0, tireTemperature: 0, slipPower: 0, gripFactor: 1,
+    brakeTorque: 0, effectiveRadius: 0, tireTemperature: 0, tireCarcassTemperature: 0, tireGasTemperature: 0, tirePressure: 0,
+    slipPower: 0, gripFactor: 1,
   };
 }
 
@@ -222,6 +237,10 @@ export class Vehicle {
   readonly brakes: BrakeSystem;
   readonly abs: Abs | null;
   readonly tcs: Tcs | null;
+  readonly esc: Esc | null;
+  readonly speedLimiter: SpeedLimiter | null;
+  /** Motor ısıl durumu ve hasarı; başlangıçta çalışma sıcaklığında (termostat aralığının ortası). */
+  readonly engineThermal: EngineThermal | null;
   wind: Wind = NO_WIND;
   /** Yol yüzeyi sıcaklığı, K; null: ortam havası sıcaklığı. */
   roadTemperature: number | null = null;
@@ -258,6 +277,8 @@ export class Vehicle {
   private readonly rollCap = new Float64Array(4);
   private readonly brakeCap = new Float64Array(4);
   private readonly targetPressure = new Float64Array(4);
+  private readonly requestPressure = new Float64Array(4);
+  private readonly layerState = { surface: 0, carcass: 0, gas: 0 };
   private readonly brakePower = new Float64Array(4);
   private readonly radii = new Float64Array(4);
   private readonly driven: boolean[];
@@ -310,16 +331,31 @@ export class Vehicle {
     this.brakes = new BrakeSystem(params.brakes, this.ambient.temperature);
     this.abs = params.abs ? new Abs(params.abs) : null;
     this.tcs = params.tcs ? new Tcs(params.tcs) : null;
+    this.esc = params.esc ? new Esc(params.esc) : null;
+    this.speedLimiter = params.speedLimiter ? new SpeedLimiter(params.speedLimiter) : null;
+    this.engineThermal = params.engineThermal
+      ? new EngineThermal(params.engineThermal, 0.5 * (params.engineThermal.thermostat.openStart + params.engineThermal.thermostat.openFull))
+      : null;
     const lay = params.drivetrain.layout;
     this.driven = [lay !== 'RWD', lay !== 'RWD', lay !== 'FWD', lay !== 'FWD'];
     // Lastikler başlangıçta hamurun en iyi sıcaklığında (ısınmış) kabul edilir;
     // soğuk başlangıç için setTireTemperatures().
-    for (let i = 0; i < 4; i++) this.corners[i]!.tireTemperature = params.compounds[i]!.temperature.optimum;
+    // Üç düğümlü modelde bütün düğümler hamurun en iyi sıcaklığında başlar;
+    // basınç iç hava sıcaklığından (T_ref'ten farklıysa ayar basıncından farklı).
+    for (let i = 0; i < 4; i++) {
+      const c = this.corners[i]!, L = params.tires[i]!.thermal.layered, T = params.compounds[i]!.temperature.optimum;
+      c.tireTemperature = c.tireCarcassTemperature = c.tireGasTemperature = T;
+      c.tirePressure = L ? layeredTirePressure(L, params.tirePressures[i]!, T) : params.tirePressures[i]!;
+    }
   }
 
-  /** Bütün lastiklerin sıcaklığını ayarlar, K. */
+  /** Bütün lastiklerin sıcaklığını ayarlar, K (üç düğümlüde bütün düğümler; basınç buna göre). */
   setTireTemperatures(T: number): void {
-    for (const c of this.corners) c.tireTemperature = T;
+    for (let i = 0; i < 4; i++) {
+      const c = this.corners[i]!, L = this.params.tires[i]!.thermal.layered;
+      c.tireTemperature = c.tireCarcassTemperature = c.tireGasTemperature = T;
+      c.tirePressure = L ? layeredTirePressure(L, this.params.tirePressures[i]!, T) : this.params.tirePressures[i]!;
+    }
   }
 
   /** World'e gövdeyi ve kuvvet üreticisini ekler. */
@@ -367,6 +403,8 @@ export class Vehicle {
     d.inputShaftSpeed = 0;
     this.abs?.reset();
     this.tcs?.reset();
+    this.esc?.reset();
+    this.speedLimiter?.reset();
     this.brakes.pressure.fill(0);
     this.brakes.driverPressure.fill(0);
     this.updateCornerPoses();
@@ -474,10 +512,26 @@ export class Vehicle {
     const br = this.brakes;
     br.updateDriver(c.brake, dt);
     const target = this.targetPressure;
-    if (this.abs) this.abs.step(dt, d.wheelSpeeds, this.radii, br.driverPressure, target);
-    else target.set(br.driverPressure);
+    // ESC: tek tekerlek fren isteği, sürücü basıncıyla birlikte (büyüğü) ABS'nin girişine.
+    const request = this.requestPressure;
+    request.set(br.driverPressure);
+    const esc = this.esc;
+    if (esc) {
+      // Yalpa hızı algılayıcısı: gövde z ekseni etrafında.
+      const yawRate = R.get(0, 2) * w.x + R.get(1, 2) * w.y + R.get(2, 2) * w.z;
+      const delta = 0.5 * (this.steerAngles[0]! + this.steerAngles[1]!);
+      esc.step(dt, { yawRate, roadWheelAngle: delta, wheelbase: this.wheelbase }, d.wheelSpeeds, this.radii, this.driven);
+      if (esc.enabled) for (let i = 0; i < 4; i++) request[i] = Math.max(request[i]!, esc.brakeRequest[i]!);
+    }
+    if (this.abs) this.abs.step(dt, d.wheelSpeeds, this.radii, request, target);
+    else target.set(request);
     const ec = this.engineControls;
     ec.throttle = c.throttle; ec.clutch = c.clutch; ec.gear = c.gear; ec.ignition = c.ignition; ec.starter = c.starter;
+    if (esc?.enabled) ec.throttle *= esc.throttleFactor;
+    if (this.speedLimiter) {
+      this.speedLimiter.step(dt, d.wheelSpeeds, this.radii, this.driven);
+      if (this.speedLimiter.enabled) ec.throttle *= this.speedLimiter.throttleFactor;
+    }
     if (this.tcs) {
       this.tcs.step(dt, d.wheelSpeeds, this.radii, this.driven);
       if (this.tcs.enabled) {
@@ -490,6 +544,18 @@ export class Vehicle {
 
     // ---- Motor ----
     const eng = pt.engine.update(d.engineSpeed, ec, this.ambient, dt);
+    const th = this.engineThermal;
+    if (th) {
+      th.step({
+        omega: d.engineSpeed, fuelMassFlow: eng.fuelMassFlow, lowerHeatingValue: pt.engine.params.fuel.lowerHeatingValue,
+        combustionTorque: eng.combustionTorque, frictionTorque: eng.frictionTorqueCapacity,
+        vehicleSpeed: Math.hypot(v.x, v.y, v.z), airTemperature: this.ambient.temperature,
+        airDensity: airDensity(this.ambient.pressure, this.ambient.temperature),
+      }, dt);
+      // Hasar bir sonraki adımın motor torkunu etkiler (bir adım gecikme, 4 ms).
+      pt.engine.combustionScale = th.combustionScale;
+      pt.engine.frictionScale = th.frictionScale;
+    }
     const dtInputs = { engineDriveTorque: eng.driveTorque, engineFrictionCapacity: eng.frictionTorqueCapacity, clutchPedal: c.clutch };
     d.beginStep(dtInputs, u, BODY);
 
@@ -586,10 +652,19 @@ export class Vehicle {
       // Lastik ısısı: temas yüzeyinde kayma gücü + yuvarlanma kaybı.
       cs.slipPower = cs.inContact ? Math.abs(cs.Fx * vsx) + Math.abs(cs.Fy * vsy) : 0;
       const tAir = this.ambient.temperature;
-      cs.tireTemperature = tireTemperatureStep(
-        P.tires[i]!.thermal, cs.tireTemperature, cs.slipPower, Math.abs(cs.rollingResistanceTorque) * spin,
-        Math.hypot(v.x, v.y, v.z), tAir, this.roadTemperature ?? tAir, cs.inContact, dt,
-      );
+      const th = P.tires[i]!.thermal;
+      const rollP = Math.abs(cs.rollingResistanceTorque) * spin, speed = Math.hypot(v.x, v.y, v.z), tRoad = this.roadTemperature ?? tAir;
+      if (th.layered) {
+        const st = this.layerState;
+        st.surface = cs.tireTemperature; st.carcass = cs.tireCarcassTemperature; st.gas = cs.tireGasTemperature;
+        layeredTireStep(th, st, cs.slipPower, rollP, speed, tAir, tRoad, cs.inContact, dt);
+        cs.tireTemperature = st.surface; cs.tireCarcassTemperature = st.carcass; cs.tireGasTemperature = st.gas;
+        cs.tirePressure = layeredTirePressure(th.layered, P.tirePressures[i]!, st.gas);
+      } else {
+        cs.tireTemperature = cs.tireCarcassTemperature = cs.tireGasTemperature = tireTemperatureStep(
+          th, cs.tireTemperature, cs.slipPower, rollP, speed, tAir, tRoad, cs.inContact, dt,
+        );
+      }
     }
     this.brakes.updateThermal(this.brakePower, Math.hypot(u[0]!, u[1]!, u[2]!), this.ambient.temperature, dt);
     d.readVelocities(u, BODY, dt, lam, 0);
@@ -764,7 +839,7 @@ export class Vehicle {
     // Hızlar
     const vh = this.v3.crossVectors(w, rh).add(v).addScaled(s, cs.qDot);
     const penRate = -(vh.x * nrm.x + vh.y * nrm.y + vh.z * nrm.z);
-    const pressure = P.tirePressures[i]!;
+    const pressure = cs.tirePressure;
     const Fz = contact ? Math.max(0, verticalStiffness(tp, pressure) * cs.deflection + tp.verticalDamping * penRate) : 0;
     cs.Fz = Fz;
 

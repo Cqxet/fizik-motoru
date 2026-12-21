@@ -2,7 +2,7 @@
 
 Kendi fizik motoruyla çalışan, gerçek araç verilerine dayalı araç dinamiği, modifiye ve sürüş simülasyonu. TypeScript, Three.js ve WebGL2 ile geliştiriliyor. Hazır fizik motoru kullanılmıyor.
 
-**Durum:** Aşama 8 (garaj ve oyun sistemleri) tamamlandı: `garage.html`'de parça satın alma ve takma, ayar profilleri (sürüş yüksekliği, kamber, toe, amortisör, viraj demiri, lastik basıncı), drag/pist/drift hazır ayarları ve ölçümleri, garajı kaydetme; kurulum `vehicle.html`'de sürülebiliyor. Bkz. [Aşama 8 raporu](docs/test-reports/phase-8.md).
+**Durum:** Aşama 9 (ileri simülasyon) tamamlandı: ESC (FMVSS 126 sinüs + bekleme ölçütleriyle doğrulandı), hız sınırlayıcı, motor su/yağ ısısı ve mekanik hasar, üç düğümlü lastik ısısı ve basınç, node-beam deformasyon katmanı (araca henüz bağlı değil). Sıradaki: Aşama 10, garajda canlı 3B görünüm. Bkz. [Aşama 9 raporu](docs/test-reports/phase-9.md).
 
 ## Başlangıç
 

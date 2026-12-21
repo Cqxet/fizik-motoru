@@ -13,9 +13,11 @@
  * genişliğiyle de ayrışır (MASTER_PROMPT §6). Soğuk slick, sokak lastiğinden
  * daha az tutar.
  *
- * Tek düğüm, yüzey (sırt) ile iç (karkas) sıcaklığı arasındaki farkı ve
- * sırt boyunca dağılımı temsil etmez; ayrıntılı termal model ve aşınma
- * Aşama 9'dadır. Bütün katsayılar TAHMİNİDİR.
+ * Tek düğüm, yüzey (sırt) ile iç (karkas) sıcaklığı arasındaki farkı
+ * temsil etmez. Aşama 9'da isteğe bağlı üç düğümlü model eklendi
+ * (`layered`, aşağıda): sırt yüzeyi, karkas ve iç hava; iç hava sıcaklığı
+ * şişirme basıncını ideal gaz yasasıyla değiştirir. Sırt boyunca
+ * (iç/orta/dış) dağılım ve aşınma hâlâ yok. Bütün katsayılar TAHMİNİDİR.
  */
 
 export interface TireThermalParams {
@@ -29,6 +31,79 @@ export interface TireThermalParams {
   readonly convection: { readonly h0: number; readonly h1: number; readonly area: number };
   /** Yol ile iletim, W/K (temas varken). */
   readonly roadConductance: number;
+  /**
+   * Üç düğümlü model (Aşama 9). Verilirse tek düğüm yerine kullanılır;
+   * `heatCapacity` o zaman kullanılmaz (düğüm kapasiteleri buradadır).
+   */
+  readonly layered?: LayeredTireThermalParams;
+}
+
+/**
+ * Üç düğümlü lastik ısıl modeli:
+ *
+ *   C_y dT_y/dt = η_k·P_kayma − h(v)·A·(T_y − T_hava) − G_yol·(T_y − T_yol) − G_yk·(T_y − T_k)
+ *   C_k dT_k/dt = η_y·P_yuvarlanma + G_yk·(T_y − T_k) − G_kh·(T_k − T_h) − G_yan(v)·(T_k − T_hava)
+ *   C_h dT_h/dt = G_kh·(T_k − T_h) − G_jant·(T_h − T_hava)
+ *
+ *   y: sırt yüzeyi (kayma ısısı burada oluşur, tutuş penceresi bu sıcaklıkla),
+ *   k: karkas (histerezis kaybı), h: iç hava.
+ *   Şişirme basıncı (sabit hacim, ideal gaz): P = P_ayar·T_h / T_ref
+ *   (P_ayar, iç hava T_ref'teyken ölçülen basınç).
+ */
+export interface LayeredTireThermalParams {
+  readonly surfaceHeatCapacity: number;
+  readonly carcassHeatCapacity: number;
+  readonly gasHeatCapacity: number;
+  /** Sırt–karkas, karkas–iç hava, iç hava–jant–hava iletkenlikleri, W/K. */
+  readonly surfaceCarcassConductance: number;
+  readonly carcassGasConductance: number;
+  readonly gasRimConductance: number;
+  /** Yanaktan havaya: G = g0 + g1·v^0.8, W/K. */
+  readonly sidewallConductance: { readonly g0: number; readonly g1: number };
+  /** Ayar basıncının geçerli olduğu iç hava sıcaklığı, K. */
+  readonly pressureReferenceTemperature: number;
+}
+
+export interface LayeredTireState {
+  surface: number;
+  carcass: number;
+  gas: number;
+}
+
+/** Üç düğümlü modelin bir adımı (açık Euler). Isı akılarını `heat` içine yazar. */
+export function layeredTireStep(
+  p: TireThermalParams,
+  s: LayeredTireState,
+  slipPower: number,
+  rollingPower: number,
+  speed: number,
+  airTemperature: number,
+  roadTemperature: number,
+  inContact: boolean,
+  dt: number,
+  heat?: { in: number; out: number },
+): void {
+  const L = p.layered!;
+  const v = Math.abs(speed);
+  const v08 = Math.pow(v, 0.8);
+  const Ty = s.surface, Tk = s.carcass, Th = s.gas;
+  const qSlip = p.slipHeatFraction * Math.max(slipPower, 0);
+  const qRoll = p.rollingHeatFraction * Math.max(rollingPower, 0);
+  const qConv = (p.convection.h0 + p.convection.h1 * v08) * p.convection.area * (Ty - airTemperature);
+  const qRoad = inContact ? p.roadConductance * (Ty - roadTemperature) : 0;
+  const qYK = L.surfaceCarcassConductance * (Ty - Tk);
+  const qKH = L.carcassGasConductance * (Tk - Th);
+  const qSide = (L.sidewallConductance.g0 + L.sidewallConductance.g1 * v08) * (Tk - airTemperature);
+  const qRim = L.gasRimConductance * (Th - airTemperature);
+  s.surface = Ty + (dt * (qSlip - qConv - qRoad - qYK)) / L.surfaceHeatCapacity;
+  s.carcass = Tk + (dt * (qRoll + qYK - qKH - qSide)) / L.carcassHeatCapacity;
+  s.gas = Th + (dt * (qKH - qRim)) / L.gasHeatCapacity;
+  if (heat) { heat.in = qSlip + qRoll; heat.out = qConv + qRoad + qSide + qRim; }
+}
+
+/** İç hava sıcaklığına göre şişirme basıncı (sabit hacim). */
+export function layeredTirePressure(L: LayeredTireThermalParams, setPressure: number, gasTemperature: number): number {
+  return (setPressure * gasTemperature) / L.pressureReferenceTemperature;
 }
 
 export interface CompoundTemperatureWindow {
@@ -66,6 +141,17 @@ export function tireTemperatureStep(
 }
 
 export function validateTireThermal(p: TireThermalParams): void {
+  if (p.layered) {
+    const L = p.layered;
+    for (const [k, v] of Object.entries({
+      surfaceHeatCapacity: L.surfaceHeatCapacity, carcassHeatCapacity: L.carcassHeatCapacity, gasHeatCapacity: L.gasHeatCapacity,
+      pressureReferenceTemperature: L.pressureReferenceTemperature,
+    })) if (!(v > 0)) throw new Error(`Lastik ısıl (katmanlı): ${k} > 0 olmalı`);
+    for (const [k, v] of Object.entries({
+      surfaceCarcassConductance: L.surfaceCarcassConductance, carcassGasConductance: L.carcassGasConductance, gasRimConductance: L.gasRimConductance,
+      g0: L.sidewallConductance.g0, g1: L.sidewallConductance.g1,
+    })) if (!(v >= 0)) throw new Error(`Lastik ısıl (katmanlı): ${k} ≥ 0 olmalı`);
+  }
   if (!(p.heatCapacity > 0)) throw new Error('Lastik ısıl: heatCapacity > 0 olmalı');
   for (const [k, v] of [['slipHeatFraction', p.slipHeatFraction], ['rollingHeatFraction', p.rollingHeatFraction]] as const) {
     if (!(v >= 0 && v <= 1)) throw new Error(`Lastik ısıl: ${k} [0, 1] olmalı`);
