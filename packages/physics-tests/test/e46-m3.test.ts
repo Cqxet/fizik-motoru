@@ -13,10 +13,11 @@ const RPM = (2 * Math.PI) / 60;
 const model = e46M3EuModel();
 
 describe('E46 M3 veri kaynakları', () => {
-  it('tahmini değerler dosyası: her sayı kaynaklı/notlu, çıplak sayı yok, hepsi "estimated"', () => {
+  it('tahmini değerler dosyası: her sayı kaynaklı/notlu, çıplak sayı yok; tahmini ya da (Aşama 6) kalibre', () => {
     expect(validateProvenance(E46_M3_EU_ESTIMATES, E46_M3_SOURCE_IDS, { allowBareNumbersAt: new Set(['schemaVersion']) })).toEqual([]);
     const s = summarizeProvenance(E46_M3_EU_ESTIMATES);
-    expect(s.estimated).toBe(s.total);
+    expect(s.estimated + s.calibrated).toBe(s.total);
+    expect(s.calibrated).toBe(3);
     expect(s.total).toBeGreaterThan(50);
   });
 

@@ -63,13 +63,13 @@ export interface E46M3Model {
   readonly torqueCalibrationErrors: readonly number[];
 }
 
-function tire(name: string, radius: number, fnom: number, gripScale: number): TireParams {
+function tire(name: string, radius: number, fnom: number, gripScale: number, lon: number, lat: number): TireParams {
   const g = E.generic.tire.value;
   return {
     name,
     mf: {
       ...BASE_MF, UNLOADED_RADIUS: radius, FNOMIN: fnom, NOMPRES: E.tires.pressure.value,
-      PDX1: BASE_MF.PDX1 * gripScale, PDY1: BASE_MF.PDY1 * gripScale, PKY1: BASE_MF.PKY1 * gripScale,
+      PDX1: BASE_MF.PDX1 * gripScale * lon, PDY1: BASE_MF.PDY1 * gripScale * lat, PKY1: BASE_MF.PKY1 * gripScale,
     },
     verticalStiffness: E.tires.verticalStiffness.value,
     verticalStiffnessPressureFactor: g.verticalStiffnessPressureFactor,
@@ -88,7 +88,7 @@ function tire(name: string, radius: number, fnom: number, gripScale: number): Ti
   };
 }
 
-function engine(): { params: EngineParams; errors: readonly number[] } {
+function engine(shape: readonly (readonly [number, number])[]): { params: EngineParams; errors: readonly number[] } {
   const g = E.generic.engine.value;
   const e = S.engine;
   const base: EngineParams = {
@@ -117,7 +117,7 @@ function engine(): { params: EngineParams; errors: readonly number[] } {
     [e.maxTorqueSpeed.value / RPM, e.maxTorque.value],
     [e.maxPowerSpeed.value / RPM, e.maxPower.value / e.maxPowerSpeed.value],
   ];
-  const points = [...E.engine.torqueCurveShape.value, ...measured]
+  const points = [...shape, ...measured]
     .map(([n, t]) => ({ omega: n * RPM, torque: t }))
     .sort((a, b) => a.omega - b.omega);
   const cal = calibrateVolumetricEfficiency(base, points, ISA_SEA_LEVEL);
@@ -156,7 +156,18 @@ function deriveBody(total: { mass: number; centerOfMass: Vec3; inertia: Mat3 }, 
   return { name: 'body', mass: mb, centerOfMass: cb, inertia: Ib };
 }
 
-export function e46M3EuModel(): E46M3Model {
+/**
+ * Kalibrasyon araçları için geçici değerler (Aşama 6). Verilmeyen her
+ * değer estimates.ts'den gelir; yayımlanmış model her zaman varsayılanlarla
+ * kurulur.
+ */
+export interface E46M3ModelOverrides {
+  readonly longitudinalGripScale?: number;
+  readonly lateralGripScale?: number;
+  readonly torqueCurveShape?: readonly (readonly [number, number])[];
+}
+
+export function e46M3EuModel(overrides: E46M3ModelOverrides = {}): E46M3Model {
   const L = S.dimensions.wheelbase.value;
   const m = S.masses.unladenDIN.value;
   const ff = S.masses.frontFraction.value;
@@ -223,9 +234,11 @@ export function e46M3EuModel(): E46M3Model {
   const pre = staticPreloads(massProperties, raw);
   const corners = raw.map((c, i) => ({ ...c, spring: { ...c.spring, preload: pre[i]! } })) as unknown as VehicleParams['corners'];
 
-  const tf = tire('E46-ön-225/45ZR18 (tahmini MF)', R0[0]!, axleLoad[0]! / 2, 1.0);
-  const tr = tire('E46-arka-255/40ZR18 (tahmini MF)', R0[1]!, axleLoad[1]! / 2, 1.05);
-  const eng = engine();
+  const lon = overrides.longitudinalGripScale ?? E.tires.longitudinalGripScale.value;
+  const lat = overrides.lateralGripScale ?? E.tires.lateralGripScale.value;
+  const tf = tire('E46-ön-225/45ZR18 (kalibre MF)', R0[0]!, axleLoad[0]! / 2, 1.0, lon, lat);
+  const tr = tire('E46-arka-255/40ZR18 (kalibre MF)', R0[1]!, axleLoad[1]! / 2, 1.05, lon, lat);
+  const eng = engine(overrides.torqueCurveShape ?? E.engine.torqueCurveShape.value);
   const gd = E.generic.drivetrain.value;
   const D = E.drivetrain;
   const lock = D.differentialLocking.value;

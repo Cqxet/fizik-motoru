@@ -1,0 +1,16 @@
+{
+  "name": "@ccs/telemetry",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Telemetri kaydı: fizik adımından bağımsız sabit frekanslı kanallar, özet istatistikler, CSV.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ccs/physics-core": "0.0.0"
+  }
+}

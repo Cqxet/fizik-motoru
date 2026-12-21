@@ -10,6 +10,10 @@ const DEG = Math.PI / 180;
 const est = <T>(value: T, unit: string, note: string, uncertainty?: number): Sourced<T> => ({
   value, unit, provenance: 'estimated', note, ...(uncertainty !== undefined ? { uncertainty } : {}),
 });
+/** Aşama 6'da ölçülmüş performans verisine göre ayarlanan değer (kaynak + yöntem notu zorunlu). */
+const cal = <T>(value: T, unit: string, sources: readonly string[], note: string): Sourced<T> => ({
+  value, unit, provenance: 'calibrated', sources, note,
+});
 const RPM = (2 * Math.PI) / 60;
 
 export const E46_M3_EU_ESTIMATES = {
@@ -57,6 +61,8 @@ export const E46_M3_EU_ESTIMATES = {
     magicFormulaRear: est('synthetic-255', 'set', 'Bkz. ön; daha geniş arka lastik için tutuş ve rijitlik %5 artırıldı (tahmin).'),
     unloadedRadiusFront: est(0.3299, 'm', '225/45R18 nominal: (18·25.4 + 2·0.45·225)/2 mm. Gerçek lastik çapı markaya göre ±%1.', 0.004),
     unloadedRadiusRear: est(0.3306, 'm', '255/40R18 nominal: (18·25.4 + 2·0.40·255)/2 mm.', 0.004),
+    longitudinalGripScale: cal(0.97, '1', ['edmunds-2008-m3-lt'], 'PDX1 çarpanı. Önceki değer 1.0 (tahmini). Yöntem: test pistinde ABS\'li tam fren, 96.56 km/h\'den (60 mph) duruş mesafesi Edmunds\'ın 111 ft (33.83 m) ölçümüne ikiye bölmeyle eşlendi (Aşama 6). Not: ABD aracı, aşınmış orijinal lastik, yol ve sıcaklık koşulları bilinmiyor.'),
+    lateralGripScale: cal(1.0, '1', ['edmunds-2008-m3-lt'], 'PDY1 çarpanı. Değişmedi: 30.48 m yarıçaplı skidpad\'de model 0.876 g veriyor, Edmunds 0.87 g (Aşama 6). Edmunds skidpad çapını belirtmiyor; 200 ft çap varsayıldı (tahmin).'),
     verticalStiffness: est(270e3, 'N/m', 'Alçak profilli 18" lastik için tipik 240–320 kN/m.', 40e3),
     pressure: est(240e3, 'Pa', 'Çalışma basıncı (sıcak); kapı etiketindeki değer burada doğrulanmadı.', 20e3),
   },
@@ -66,12 +72,13 @@ export const E46_M3_EU_ESTIMATES = {
     frictionMep: est({ c0: 0.55e5, c1: 0.035e5, c2: 0.0018e5 }, 'Pa', 'FMEP = c0 + c1·S_p + c2·S_p² (S_p ortalama piston hızı, m/s). Sentetik motorun katsayıları, yüksek devirli motor için hafif düşük seçildi.'),
     combustionEfficiencyFactor: est(0.74, '1', 'Endike verimin ideal Otto verimine oranı; sentetik 0.72\'den hafif yüksek (sıkıştırma 11.5, dört supap).', 0.04),
     idleSpeed: est(850 * RPM, 'rad/s', 'Tipik rölanti.', 50 * RPM),
-    torqueCurveShape: est(
+    torqueCurveShape: cal(
       [
-        [1000, 250], [2000, 300], [3000, 325], [4000, 350], [6000, 352], [7000, 330],
+        [1000, 219], [2000, 263], [3000, 285], [4000, 306], [6000, 352], [7000, 330],
       ] as const,
       'rpm, N*m',
-      'Tam gaz tork eğrisinin ölçülmemiş noktaları (devir, N·m). Yalnızca 4900 d/d\'deki 365 N·m ve 7900 d/d\'deki 304.6 N·m (252 kW) BMW verisidir. Ara şekil tahminidir; dyno grafiği bulununca kalibre edilecek.',
+      ['bmwag-2005-m3-coupe-td'],
+      'Tam gaz tork eğrisinin BMW\'nin vermediği noktaları (devir, N·m). 4900 d/d 365 N·m ve 7900 d/d 252 kW ayrıca BMW verisidir. Önceki (tahmini) değerler 250/300/325/350 (1000–4000 d/d). Yöntem: ≤ 4000 d/d noktaları ortak bir çarpanla (0.876) ölçeklendi; test pistinde 4. viteste 80–120 km/h süresi BMW\'nin 5.3 s değerine eşlendi (Aşama 6). 6000/7000 d/d noktaları tahmini kaldı. Tek bir ara hızlanma ölçümüyle eğrinin ŞEKLİ değil, yalnızca 2900–4400 d/d bölgesinin ortalaması kalibre edilebilir.',
     ),
   },
   drivetrain: {

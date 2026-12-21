@@ -16,6 +16,13 @@ export const E46_M3_SOURCES: readonly SourceRef[] = [
     accessed: '2026-12-21',
   },
   {
+    id: 'edmunds-2008-m3-lt',
+    title: 'Edmunds, 2002 BMW M3 uzun süreli test, "Still Great After All These Years" ve "Rerunning the Numbers" (ABD aracı, 6 vites manuel, ~50 000 mil, orijinal Continental lastikler)',
+    url: 'https://www.edmunds.com/bmw/m3/2002/long-term-road-test/performance.html',
+    locator: '8 Ocak 2008 ve 9 Nisan 2008 yazıları: 0-60 mph 5.3 s, 60-0 mph 111 ft, skidpad 0.87 g (çap belirtilmemiş), slalom 70.4 mph',
+    accessed: '2026-12-21',
+  },
+  {
     id: 'bmwna-2001-m3-my2002',
     title: 'BMW of North America, "BMW M3 for 2002: New Sequential Manual Gearbox and Detail Refinements" (basın bülteni, ABD pazarı)',
     url: 'https://www.press.bmwgroup.com/usa/article/attachment/T0022127EN_US/41382',

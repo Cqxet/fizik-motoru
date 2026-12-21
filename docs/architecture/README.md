@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 5** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 6** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -14,9 +14,9 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
 | `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Oyun değil |
 | `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi, rijit cisim, motor ve aktarma organı, bütün araç adımı ölçümleri |
-| `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç |
+| `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi, test pisti | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç. Aşama 6: `proving-ground.ts` (programlanmış sürücüyle hızlanma, ara hızlanma, fren, en yüksek hız, skidpad) |
 | `@ccs/tuning-system` | Modifiye sistemi | Aşama 5: `buildVehicle` (temel araç + parçalar → VehicleParams, dinamik kütle, sürüş yüksekliği, parça etkileri), `checkCompatibility` |
-| `@ccs/telemetry` | Telemetri kaydı ve akışı | Henüz oluşturulmadı (Aşama 6) |
+| `@ccs/telemetry` | Telemetri kaydı ve akışı | Aşama 6: `TelemetryRecorder` (fizik adımından bağımsız sabit frekanslı kanallar, istatistik, eşik geçişi, CSV), standart araç kanalları |
 | `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 5, 6) |
 
 Boş klasör veya iskelet dosya bilerek oluşturulmadı. Bir paket, ilk gerçek ve test edilmiş içeriğiyle birlikte eklenecek. Böylece yapılmamış bir iş yapılmış gibi görünmez.
@@ -141,6 +141,12 @@ Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 - Pazar: AB coupe, 6 vites manuel (kullanıcı kararı, 2026-12-21). ABD kaynakları yalnızca AB sayfasında olmayan, pazardan bağımsız değerler için kullanılır ve notla belirtilir.
 - `tuning-system` her kurulumda kütle özelliklerini bütün elemanlardan yeniden hesaplar. Yayı değişmeyen aksta yay ön yükü sabit kalır (eklenen kütle aracı alçaltır); yayı değişen aksta ön yük istenen sürüş yüksekliğine göre ayarlanır. Parça yalnızca modellenmiş etki türleriyle fiziği değiştirir; diğerleri `notModeled` olarak raporlanır (§2.1). Fiyat ve uyumluluk fiziğe girmez (R14).
 - Yeni bağımlılık kenarları (izinli tabloda zaten vardı): `vehicle-data → physics-core` (model kurmak için), `physics-tests → vehicle-data, tuning-system, dyno` (entegrasyon testleri).
+
+### ADR-020 — Test pisti, kaynaklı hedef aralıkları ve kalibrasyon kaydı
+- Performans testleri programlanmış, deterministik bir sürücüyle yapılır (`tools/dyno/src/proving-ground.ts`). Kalkışta debriyaj motor devrini tutacak biçimde kaydırılır; araçta DSC bulunduğundan kalkış TCS açık yapılır. Vites değiştirme devri ve süresi parametredir.
+- Hedefler test yazılmadan önce kaynağıyla ve aralık olarak tanımlanır (R9). Kalibrasyonda hedef olarak kullanılan ölçümler testlerde yalnızca "kalibrasyon korunuyor mu" diye dar toleransla sınanır; bağımsız ölçümler doğrulama sayılır.
+- Kalibre edilen her parametre `calibrated` olarak, önceki değeri, yöntemi ve referans kaynağıyla kaydedilir. Kalibrasyon için model kurucusu geçici değer alır (`E46M3ModelOverrides`); yayımlanan model her zaman veri dosyasındaki değerlerle kurulur.
+- Regresyon testleri aşama sonundaki değerleri ±%1.5 ile kilitler.
 
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.
