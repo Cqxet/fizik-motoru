@@ -2,7 +2,7 @@
 
 Kendi fizik motoruyla çalışan, gerçek araç verilerine dayalı araç dinamiği, modifiye ve sürüş simülasyonu. TypeScript, Three.js ve WebGL2 ile geliştiriliyor. Hazır fizik motoru kullanılmıyor.
 
-**Durum:** Aşama 4 (fren, ABS, TCS, aerodinamik, lastik ısısı) tamamlandı. Araç sentetik verilerle sürülebiliyor; gerçek araç verisi (BMW E46 M3) Aşama 5'te. Bkz. [Aşama 4 raporu](docs/test-reports/phase-4.md).
+**Durum:** Aşama 5'in çekirdeği (araç verisi ve modifiye sistemi) tamamlandı: BMW E46 M3 (AB coupe, manuel) kaynaklı verilerle modellendi, parça sistemi çalışıyor. Performans kalibrasyonu Aşama 6'da. Bkz. [Aşama 5 raporu](docs/test-reports/phase-5.md).
 
 ## Başlangıç
 

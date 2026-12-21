@@ -36,6 +36,6 @@ Araç ve parça dosyalarındaki her fiziksel sayı bir `Sourced` kaydıdır:
 ## Süreç (Aşama 5)
 
 1. Bir kaynak eklenmeden o kaynağa dayanan hiçbir değer `measured` olarak girilemez.
-2. Pazar sürümü (AB / ABD) açıkça seçilir ve bütün kaynaklar o sürüme göre toplanır.
+2. Pazar sürümü (AB / ABD) açıkça seçilir ve bütün kaynaklar o sürüme göre toplanır. **Seçim (2026-12-21): AB coupe, 6 vites manuel.** Birincil kaynak BMW AG veri sayfası; ABD kaynakları yalnızca pazardan bağımsız değerler için ve notla.
 3. Kalibrasyonla değişen bir parametrenin önceki değeri ve hangi teste göre değiştiği `note` alanına yazılır.
-4. `tools/vehicle-validator` (Aşama 5) bu doğrulayıcıyı her araç dosyasında CI'da çalıştıracak.
+4. Şimdilik doğrulama testlerde yapılıyor (`vehicle-data/test/e46-m3-eu.test.ts`, `physics-tests/test/e46-m3.test.ts`); ayrı `tools/vehicle-validator` aracı henüz yazılmadı.

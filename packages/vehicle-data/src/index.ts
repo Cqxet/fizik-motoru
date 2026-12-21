@@ -19,3 +19,8 @@ export type {
 } from './schemas/provenance.ts';
 export { PART_CATEGORIES, validatePart } from './schemas/part.ts';
 export type { Axle, Vec3Tuple, PartCategory, SourcedMassElement, PartEffect, PartDefinition } from './schemas/part.ts';
+export { E46_M3_SOURCES, E46_M3_SOURCE_IDS } from './vehicles/e46-m3-eu/sources.ts';
+export { E46_M3_EU_SPECS } from './vehicles/e46-m3-eu/specs.ts';
+export { E46_M3_EU_ESTIMATES } from './vehicles/e46-m3-eu/estimates.ts';
+export { E46_M3_SLOTS, e46M3EuModel } from './vehicles/e46-m3-eu/model.ts';
+export type { E46M3Model } from './vehicles/e46-m3-eu/model.ts';

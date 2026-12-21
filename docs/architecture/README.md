@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 3** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 5** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -10,12 +10,12 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 |---|---|---|
 | `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Aşama 2: `engine/` (MVEM + ECU), `drivetrain/` (PGS sürtünme çözücüsü, debriyaj, şanzıman, RWD/FWD/AWD), `differential/`. Aşama 3: `collision/` (zemin sorgusu), `tires/` (MF 6.1, karkas geçici modeli, yüzeyler, hamurlar), `suspension/` (köşe, direksiyon), `vehicle/` (birleşik araç çözücüsü) |
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
-| `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: yalnızca kaynak (provenance) şeması ve doğrulayıcısı. Araç verisi yok |
+| `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: kaynak (provenance) şeması. Aşama 5: parça şeması (`schemas/part.ts`), BMW E46 M3 AB coupe manuel verisi (`vehicles/e46-m3-eu/`: kaynaklar, ölçülmüş değerler, tahmini değerler, fizik modeli) |
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
 | `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Oyun değil |
 | `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi, rijit cisim, motor ve aktarma organı, bütün araç adımı ölçümleri |
 | `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç |
-| `@ccs/tuning-system` | Modifiye sistemi | Henüz oluşturulmadı (Aşama 5) |
+| `@ccs/tuning-system` | Modifiye sistemi | Aşama 5: `buildVehicle` (temel araç + parçalar → VehicleParams, dinamik kütle, sürüş yüksekliği, parça etkileri), `checkCompatibility` |
 | `@ccs/telemetry` | Telemetri kaydı ve akışı | Henüz oluşturulmadı (Aşama 6) |
 | `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 5, 6) |
 
@@ -134,6 +134,13 @@ Zemin türü ve lastik hamuru, MF ölçek faktörleri (μ, K, yük hassasiyeti, 
 - Aerodinamik, basınç merkezli elemanlar listesidir; kuvvetler her elemanın noktasında uygulandığı için yunuslama/yalpa/sapma momentleri kendiliğinden oluşur. Rüzgâr sabit + esinti; hava yoğunluğu ortamdan.
 - Lastik sıcaklığı tek düğümlü toplu modeldir; hamurun sıcaklık penceresi tepe μ'yü ölçekler. Ayrıntılı termal model Aşama 9'da.
 Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
+
+### ADR-019 — Araç verisi üç katmanlı; modifiye sistemi tam yeniden hesap
+- Araç verisi üç dosyadır: **kaynaklar** (`SourceRef`), **ölçülmüş değerler** (yalnızca kaynakta doğrudan yazanlar) ve **tahmini değerler** (yayımlanmayan her model parametresi, notlu). Fizik modeli (`model.ts`) bu ikisinden VehicleParams kurar; modelde kaynağı olmayan sayı yoktur. Araca özgü olmayan genel değerler (yakıt ısıl değeri, karkas katsayıları, ABS ayarı…) alt sistem başına tek bir `estimated` kayıtta toplanır.
+- Motorun hacimsel verim eğrisi üreticinin tepe tork ve tepe güç noktalarına ve tahmini ara noktalara **kalibre** edilir (ADR-011 yöntemi).
+- Pazar: AB coupe, 6 vites manuel (kullanıcı kararı, 2026-12-21). ABD kaynakları yalnızca AB sayfasında olmayan, pazardan bağımsız değerler için kullanılır ve notla belirtilir.
+- `tuning-system` her kurulumda kütle özelliklerini bütün elemanlardan yeniden hesaplar. Yayı değişmeyen aksta yay ön yükü sabit kalır (eklenen kütle aracı alçaltır); yayı değişen aksta ön yük istenen sürüş yüksekliğine göre ayarlanır. Parça yalnızca modellenmiş etki türleriyle fiziği değiştirir; diğerleri `notModeled` olarak raporlanır (§2.1). Fiyat ve uyumluluk fiziğe girmez (R14).
+- Yeni bağımlılık kenarları (izinli tabloda zaten vardı): `vehicle-data → physics-core` (model kurmak için), `physics-tests → vehicle-data, tuning-system, dyno` (entegrasyon testleri).
 
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.
