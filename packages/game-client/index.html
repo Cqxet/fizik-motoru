@@ -3,27 +3,78 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Custom Car Simulator — Ortam Kontrolü</title>
+    <title>Custom Car Simulator — Aşama 1</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #101214; color: #e6e6e6; font: 14px/1.45 system-ui, sans-serif; }
+      html, body { margin: 0; height: 100%; background: #101214; color: #e6e6e6; font: 13px/1.45 system-ui, sans-serif; }
       #viewport { position: fixed; inset: 0; }
-      #panel {
-        position: fixed; top: 12px; left: 12px; max-width: 520px; padding: 12px 14px;
-        background: rgba(16, 18, 20, 0.88); border: 1px solid #2c3036; border-radius: 6px;
+      .panel {
+        position: fixed; padding: 10px 12px;
+        background: rgba(16, 18, 20, 0.9); border: 1px solid #2c3036; border-radius: 6px;
       }
-      #panel h1 { font-size: 15px; margin: 0 0 8px; }
-      #panel table { border-collapse: collapse; width: 100%; }
-      #panel td { padding: 2px 6px 2px 0; vertical-align: top; }
-      #panel td:first-child { color: #9aa3ad; white-space: nowrap; }
-      .ok { color: #7bd88f; } .bad { color: #ff7a7a; }
+      #main { top: 12px; left: 12px; width: 560px; max-width: calc(100vw - 48px); }
+      #env { bottom: 12px; left: 12px; max-width: 560px; }
+      h1 { font-size: 14px; margin: 0 0 6px; }
+      p.note { margin: 0 0 8px; color: #9aa3ad; }
+      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+      th { text-align: left; color: #9aa3ad; font-weight: 500; padding: 2px 6px 2px 0; }
+      td { padding: 2px 6px 2px 0; vertical-align: top; }
+      .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 8px; }
+      button, select { background: #22262b; color: #e6e6e6; border: 1px solid #3a4048; border-radius: 4px; padding: 3px 8px; font: inherit; }
+      button:hover, select:hover { border-color: #5a626c; }
+      .ok { color: #7bd88f; } .bad { color: #ff7a7a; } .warn { color: #e0b456; }
+      .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+      details summary { cursor: pointer; color: #9aa3ad; }
+      #env td:first-child { color: #9aa3ad; white-space: nowrap; }
     </style>
   </head>
   <body>
     <div id="viewport"></div>
-    <div id="panel">
-      <h1>Aşama 0 — Ortam ve donanım kontrolü</h1>
-      <table id="info"></table>
+    <div id="main" class="panel">
+      <h1>Aşama 1 — Rijit cisim doğrulaması</h1>
+      <p class="note">
+        Kuvvetsiz ortamda üç özdeş kutu (2.0 × 1.0 × 0.4 m, 50 kg) farklı asal eksenler etrafında 4 rad/s ile dönüyor;
+        diğer eksenlere 0.02 rad/s bozulma eklendi. Hareketin tamamını fizik çekirdeği hesaplıyor.
+        Beklenen: küçük (x) ve büyük (z) eksen kararlı, <b>ara eksen (y) kararsız</b> — kutu periyodik olarak takla atar
+        (Dzhanibekov etkisi). Oklar gövdeye bağlı eksenlerdir: kırmızı x, yeşil y, mavi z.
+      </p>
+      <div class="controls">
+        <button id="pause">Duraklat</button>
+        <button id="reset">Sıfırla</button>
+        <label>Entegratör
+          <select id="integrator">
+            <option value="midpoint" selected>Midpoint (varsayılan)</option>
+            <option value="euler">Euler (karşılaştırma)</option>
+          </select>
+        </label>
+        <label>Fizik
+          <select id="frequency">
+            <option value="240" selected>240 Hz</option>
+            <option value="480">480 Hz</option>
+            <option value="960">960 Hz</option>
+          </select>
+        </label>
+        <label>Hız
+          <select id="speed">
+            <option value="1" selected>1×</option>
+            <option value="4">4×</option>
+            <option value="16">16×</option>
+          </select>
+        </label>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Dönüş ekseni</th><th>ω (rad/s), gövde</th><th>eksen hizası</th><th>E sapması</th><th>|L| sapması</th></tr>
+        </thead>
+        <tbody id="bodies"></tbody>
+      </table>
+      <table style="margin-top: 8px">
+        <tbody id="stats"></tbody>
+      </table>
     </div>
+    <details id="env" class="panel">
+      <summary>Ortam ve donanım</summary>
+      <table id="envTable"></table>
+    </details>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

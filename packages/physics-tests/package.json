@@ -6,5 +6,9 @@
   "description": "Paketler arası testler: mimari kuralları, entegre fizik senaryoları ve regresyon testleri.",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ccs/physics-core": "0.0.0",
+    "@ccs/units": "0.0.0"
   }
 }

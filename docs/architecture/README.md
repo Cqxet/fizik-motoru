@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 0** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 1** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -8,12 +8,12 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 
 | Paket | Görev | Durum |
 |---|---|---|
-| `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 0: yalnızca NaN/Inf ve aralık denetimleri (`diagnostics/`) |
+| `@ccs/physics-core` | Bağımsız fizik çekirdeği | Aşama 1: `math/`, `rigid-body/`, `integration/`, `simulation/`, `diagnostics/`. Araç alt sistemleri yok |
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
 | `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: yalnızca kaynak (provenance) şeması ve doğrulayıcısı. Araç verisi yok |
-| `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Aşama 0: mimari testleri |
-| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 0: yalnızca ortam ve GPU kontrol sayfası |
-| `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | Aşama 0: harness ve ilk ölçüm |
+| `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
+| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Oyun değil |
+| `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi ve rijit cisim adımı ölçümleri |
 | `@ccs/tuning-system` | Modifiye sistemi | Henüz oluşturulmadı (Aşama 5) |
 | `@ccs/telemetry` | Telemetri kaydı ve akışı | Henüz oluşturulmadı (Aşama 6) |
 | `tools/dyno`, `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 2, 5, 6) |
@@ -22,7 +22,7 @@ Boş klasör veya iskelet dosya bilerek oluşturulmadı. Bir paket, ilk gerçek 
 
 ### physics-core içinde planlanan modüller
 
-`math/`, `rigid-body/`, `integration/` (Aşama 1) · `engine/`, `drivetrain/`, `differential/` (Aşama 2) · `suspension/`, `tires/`, `collision/` zemin sorgusu (Aşama 3) · `brakes/`, `aerodynamics/` (Aşama 4) · `thermal/` (Aşama 2–4'e yayılır) · `diagnostics/` (mevcut).
+`math/`, `rigid-body/`, `integration/`, `simulation/` (Aşama 1, mevcut) · `engine/`, `drivetrain/`, `differential/` (Aşama 2) · `suspension/`, `tires/`, `collision/` zemin sorgusu (Aşama 3) · `brakes/`, `aerodynamics/` (Aşama 4) · `thermal/` (Aşama 2–4'e yayılır) · `diagnostics/` (mevcut).
 
 ## 2. Bağımlılık kuralları
 
@@ -72,6 +72,15 @@ Vitest 5'te `bench` API'si değişti. Ayrıca fizik adımı için ortalama süre
 
 ### ADR-007 — TypeScript 7 (native derleyici)
 Kurulumda güncel TypeScript sürümü 7.1.2'ydi. Strict ayarlar (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` dahil) sorunsuz çalışıyor. Yeni bir ana sürüm olduğu için bir derleyici hatasıyla karşılaşılırsa 5.x/6.x sürümüne dönmek tek satırlık bir değişikliktir.
+
+### ADR-008 — Koordinat sistemleri
+Fizik dünyası sağ el ve z yukarı; araç gövdesi ISO 8855 (x ileri, y sola, z yukarı). Araç dinamiği literatürü ve ölçüm verilerinin çoğu bu kuralı kullanır, bu yüzden veri girişinde eksen dönüştürme hatası riski azalır. Three.js y-yukarı kullanır. Eşleme (three = (x, z, −y)) bir dönüştür, yansıma değildir; yalnızca `game-client/src/rendering/coords.ts` içinde yapılır ve test edilir. Ayrıntı: [docs/physics/rigid-body.md](../physics/rigid-body.md).
+
+### ADR-009 — Rijit cisim durumu ve entegratör
+Açısal durum ω yerine dünya çerçevesinde açısal momentum L olarak tutulur. Öteleme simplektik Euler ile, yönelim midpoint üstel harita ile entegre edilir. Gerekçe ve ölçümler: [docs/physics/rigid-body.md](../physics/rigid-body.md) §4. Özetle Euler yönelimi 60 s'de enerjiyi %18 büyütürken midpoint sapmayı ~1e-7'de tutuyor; ek maliyet adım başına ~0.2 µs.
+
+### ADR-010 — Değişmez ihlalinde 'halt' politikası
+Oyun içinde NaN/Inf oluşursa simülasyon son geçerli duruma döner, durur ve hatayı gösterir. Bozuk durumla devam etmek veya hatayı sessizce düzeltmek yerine bu yol seçildi (MASTER_PROMPT §15.12, "hataları gizleme").
 
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.

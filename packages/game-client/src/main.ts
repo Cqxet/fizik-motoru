@@ -1,107 +1,175 @@
 /**
- * Aşama 0 ortam kontrol sayfası.
+ * Oyun istemcisi giriş noktası — Aşama 1: rijit cisim doğrulama sahnesi.
  *
- * Amaç: oyun değil. Şunları doğrular:
- *  - Vite + TypeScript derleme zinciri tarayıcıda çalışıyor.
- *  - WebGL2 bağlamı açılabiliyor; GPU üreticisi/sürücüsü raporlanıyor
- *    (AMD / NVIDIA / Intel uyumluluk matrisi için).
- *  - Çalışma alanı paketleri (@ccs/physics-core, @ccs/units) tarayıcı
- *    paketine sorunsuz dahil edilebiliyor.
- *  - Render döngüsünün kare süresi ölçülebiliyor.
- *
- * Sahnedeki küp yalnızca render döngüsünün çalıştığını gösterir; herhangi bir
- * fiziksel hareketi temsil etmez.
+ * Döngü:
+ *   1. Gerçek kare süresi ölçülür (hız çarpanıyla ölçeklenir).
+ *   2. World.advance sabit adımlarla fiziği ilerletir (görsel FPS'ten bağımsız).
+ *   3. Görsel modeller önceki/şimdiki fizik durumu arasında interpolasyonla
+ *      konumlanır.
+ * Görsel katman hiçbir fiziksel sonuç üretmez; yalnızca okur.
  */
 import * as THREE from 'three';
-import { assertFinite } from '@ccs/physics-core';
-import { fromKmh } from '@ccs/units';
+import { Vec3, type RotationIntegrator } from '@ccs/physics-core';
+import { probeGpu } from './env-info.ts';
+import { RigidBodyDemo } from './scenes/rigid-body-demo.ts';
 
-interface GpuInfo {
-  webgl2: boolean;
-  vendor: string;
-  renderer: string;
-  maxTextureSize: number;
-}
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-function probeGpu(): GpuInfo {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2');
-  if (!gl) return { webgl2: false, vendor: '-', renderer: '-', maxTextureSize: 0 };
-  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-  const vendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL)) : String(gl.getParameter(gl.VENDOR));
-  const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
-  const maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return { webgl2: true, vendor, renderer, maxTextureSize };
-}
-
-const table = document.getElementById('info') as HTMLTableElement;
-function row(label: string, value: string, cls?: 'ok' | 'bad'): HTMLTableCellElement {
-  const tr = table.insertRow();
-  tr.insertCell().textContent = label;
-  const td = tr.insertCell();
-  td.textContent = value;
-  if (cls) td.className = cls;
-  return td;
-}
-
+// ---- Ortam bilgisi ----
 const gpu = probeGpu();
-row('WebGL2', gpu.webgl2 ? 'destekleniyor' : 'DESTEKLENMİYOR', gpu.webgl2 ? 'ok' : 'bad');
-row('GPU üreticisi', gpu.vendor);
-row('GPU / sürücü', gpu.renderer);
-row('Maks. doku', String(gpu.maxTextureSize));
-row('Tarayıcı', navigator.userAgent);
-row('Mantıksal çekirdek', String(navigator.hardwareConcurrency ?? '?'));
-row('Cross-origin isolated', String(globalThis.crossOriginIsolated === true));
-
-// Paket zinciri: değer anlamlı değil, içe aktarmanın çalıştığını gösterir.
-row('Paket bağlantısı', `100 km/h = ${assertFinite('v', fromKmh(100)).toFixed(4)} m/s`, 'ok');
-const frameCell = row('Kare süresi', 'ölçülüyor…');
-
-if (gpu.webgl2) {
-  const host = document.getElementById('viewport') as HTMLDivElement;
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  host.appendChild(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x101214);
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 500);
-  camera.position.set(6, 4, 8);
-  camera.lookAt(0, 0, 0);
-
-  scene.add(new THREE.GridHelper(20, 20, 0x3a4048, 0x23272c));
-  scene.add(new THREE.AxesHelper(2));
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x303030, 1.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.position.set(5, 10, 3);
-  scene.add(sun);
-
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4f8cc9 }));
-  cube.position.y = 0.5;
-  scene.add(cube);
-
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
-
-  // Kare süresi: son 120 karenin ortalaması ve en kötüsü.
-  const samples: number[] = [];
-  let last = performance.now();
-  renderer.setAnimationLoop((now) => {
-    const dt = now - last;
-    last = now;
-    samples.push(dt);
-    if (samples.length > 120) samples.shift();
-    if (samples.length === 120) {
-      const avg = samples.reduce((a, b) => a + b, 0) / samples.length;
-      const worst = Math.max(...samples);
-      frameCell.textContent = `ort. ${avg.toFixed(2)} ms (${(1000 / avg).toFixed(0)} FPS), en kötü ${worst.toFixed(2)} ms`;
-    }
-    cube.rotation.y += dt * 0.0005;
-    renderer.render(scene, camera);
-  });
+const envTable = $<HTMLTableElement>('envTable');
+for (const [k, v] of [
+  ['WebGL2', gpu.webgl2 ? 'destekleniyor' : 'DESTEKLENMİYOR'],
+  ['GPU üreticisi', gpu.vendor],
+  ['GPU / sürücü', gpu.renderer],
+  ['Maks. doku', String(gpu.maxTextureSize)],
+  ['Tarayıcı', navigator.userAgent],
+  ['Mantıksal çekirdek', String(navigator.hardwareConcurrency ?? '?')],
+] as const) {
+  const tr = envTable.insertRow();
+  tr.insertCell().textContent = k;
+  tr.insertCell().textContent = v;
 }
+
+if (!gpu.webgl2) {
+  $('bodies').innerHTML = '<tr><td class="bad" colspan="5">Bu tarayıcıda WebGL2 yok; sahne çizilemiyor.</td></tr>';
+  throw new Error('WebGL2 desteklenmiyor');
+}
+
+// ---- Three.js sahnesi ----
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+$('viewport').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101214);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 3.2, 9.5);
+camera.lookAt(0, 0, 0);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x303030, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(4, 8, 6);
+scene.add(sun);
+const grid = new THREE.GridHelper(20, 20, 0x3a4048, 0x23272c);
+grid.position.y = -1.6;
+scene.add(grid);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---- Demo durumu ----
+const integratorSel = $<HTMLSelectElement>('integrator');
+const frequencySel = $<HTMLSelectElement>('frequency');
+const speedSel = $<HTMLSelectElement>('speed');
+const pauseBtn = $<HTMLButtonElement>('pause');
+
+let demo = createDemo();
+let paused = false;
+
+function createDemo(): RigidBodyDemo {
+  const d = new RigidBodyDemo({
+    frequency: Number(frequencySel.value),
+    integrator: integratorSel.value as RotationIntegrator,
+  });
+  scene.add(d.group);
+  d.syncVisuals(0);
+  return d;
+}
+
+function resetDemo(): void {
+  scene.remove(demo.group);
+  demo.dispose();
+  demo = createDemo();
+  stepTimeAcc = 0;
+  stepCountAcc = 0;
+}
+
+$('reset').addEventListener('click', resetDemo);
+integratorSel.addEventListener('change', resetDemo);
+frequencySel.addEventListener('change', resetDemo);
+pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? 'Devam' : 'Duraklat';
+});
+
+// ---- Telemetri tablosu ----
+const bodiesTbody = $<HTMLTableSectionElement>('bodies');
+const statsTbody = $<HTMLTableSectionElement>('stats');
+const AXIS_COLORS = ['#e5534b', '#57ab5a', '#539bf5'];
+
+function fmtSci(x: number): string {
+  if (x === 0) return '0';
+  return x.toExponential(2);
+}
+
+const wBody = new Vec3();
+const axisWorld = new Vec3();
+function renderTables(frameMs: number): void {
+  const rows = demo.bodies.map((d, i) => {
+    d.body.vectorToBody(d.body.angularVelocity, wBody);
+    const e = new Vec3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
+    d.body.vectorToWorld(e, axisWorld);
+    const align = axisWorld.dot(e);
+    const dE = d.body.rotationalKineticEnergy() / d.E0 - 1;
+    const dL = d.body.angularMomentum.length() / d.L0 - 1;
+    const alignCls = align < 0 ? 'warn' : '';
+    const eCls = Math.abs(dE) > 1e-3 ? 'bad' : 'ok';
+    return `<tr>
+      <td><span class="sw" style="background:${AXIS_COLORS[i]}"></span>${d.label}</td>
+      <td>${wBody.x.toFixed(2)}, ${wBody.y.toFixed(2)}, ${wBody.z.toFixed(2)}</td>
+      <td class="${alignCls}">${align >= 0 ? '+' : ''}${align.toFixed(3)}</td>
+      <td class="${eCls}">${fmtSci(dE)}</td>
+      <td>${fmtSci(dL)}</td>
+    </tr>`;
+  });
+  bodiesTbody.innerHTML = rows.join('');
+
+  const w = demo.world;
+  const status = w.halted
+    ? `<span class="bad">Durduruldu: ${w.lastError?.message ?? ''}</span>`
+    : paused
+      ? '<span class="warn">Duraklatıldı</span>'
+      : '<span class="ok">Çalışıyor</span>';
+  const stepUs = stepCountAcc > 0 ? (stepTimeAcc / stepCountAcc) * 1000 : 0;
+  const stats: Array<[string, string]> = [
+    ['Durum', status],
+    ['Simüle edilen süre', `${w.time.toFixed(2)} s (${w.stepCount} adım, dt = ${(w.dt * 1000).toFixed(3)} ms)`],
+    ['Fizik adımı (ort.)', `${stepUs.toFixed(2)} µs — 3 cisim, ${w.rotationIntegrator}`],
+    ['Atılan süre', w.clock.droppedTime > 0 ? `<span class="warn">${w.clock.droppedTime.toFixed(3)} s</span>` : '0 s'],
+    ['Görsel kare', `${frameMs.toFixed(2)} ms (${(1000 / frameMs).toFixed(0)} FPS)`],
+  ];
+  statsTbody.innerHTML = stats.map(([k, v]) => `<tr><td style="color:#9aa3ad;width:150px">${k}</td><td>${v}</td></tr>`).join('');
+}
+
+// ---- Döngü ----
+let last = performance.now();
+let frameAvg = 16.7;
+let stepTimeAcc = 0;
+let stepCountAcc = 0;
+let frameCounter = 0;
+
+renderer.setAnimationLoop((now) => {
+  const frameMs = Math.min(now - last, 250); // sekme arka planda kaldıysa büyük sıçramayı sınırla
+  last = now;
+  frameAvg += (frameMs - frameAvg) * 0.05;
+
+  let alpha = demo.world.clock.alpha;
+  if (!paused && !demo.world.halted) {
+    const t0 = performance.now();
+    const r = demo.world.advance((frameMs / 1000) * Number(speedSel.value));
+    const t1 = performance.now();
+    if (r.steps > 0) {
+      stepTimeAcc += t1 - t0;
+      stepCountAcc += r.steps;
+    }
+    alpha = r.alpha;
+  }
+  demo.syncVisuals(alpha);
+  renderer.render(scene, camera);
+
+  if (++frameCounter % 6 === 0) renderTables(frameAvg);
+});
