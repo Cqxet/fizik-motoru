@@ -4,7 +4,7 @@
  * Atmosferik 3.0 L 6 silindirli bir benzinli motor ve arkadan itişli bir
  * otomobil için makul büyüklük mertebelerinde seçilmiştir. Dyno aracını,
  * benchmark'ları ve tarayıcıdaki inceleme sayfasını, referans araç verisi
- * (BMW E46 M3, Aşama 7) gelene kadar çalıştırmak için vardır.
+ * (BMW E46 M3, Aşama 5) gelene kadar çalıştırmak için vardır.
  * physics-core birim testleri kendi kopyasını kullanır (test/fixtures.ts):
  * physics-core başka pakete bağımlı olamaz.
  */

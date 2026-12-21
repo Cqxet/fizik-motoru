@@ -37,7 +37,7 @@ Tarih: 2026-12-21 · Dal: `phase-2/powertrain` (`phase-1/physics-core` üzerinde
     - ADR-011, ADR-012, ADR-013
     - R6 durumu ve paket tablosu güncellendi
 
-**Veri notu:** Bu aşamada **gerçek araç verisi kullanılmadı**. Bütün testler ve sayfalar SENTETİK bir motor (atmosferik 3.0 L, 6 silindir) ve araç (1500 kg, RWD) ile çalışıyor; dosyalarda bu açıkça yazılı. BMW E46 M3 / S54 verisi, kaynak takibiyle birlikte Aşama 7'de eklenecek.
+**Veri notu:** Bu aşamada **gerçek araç verisi kullanılmadı**. Bütün testler ve sayfalar SENTETİK bir motor (atmosferik 3.0 L, 6 silindir) ve araç (1500 kg, RWD) ile çalışıyor; dosyalarda bu açıkça yazılı. BMW E46 M3 / S54 verisi, kaynak takibiyle birlikte Aşama 5'te eklenecek.
 
 ## Oluşturulan dosyalar
 
@@ -150,13 +150,14 @@ Makullük aralıkları, testler yazılmadan önce genel motor mühendisliği bil
 
 ## Tamamlanmayan özellikler
 
-- **Motor termal modeli:** soğutma suyu ve yağ sıcaklığı, yağ basıncı, motor hasarı. Plan gereği bu aşamaya alınmadı; Aşama 4 (termal) ile birlikte gelecek.
+- **Motor termal modeli:** soğutma suyu ve yağ sıcaklığı, yağ basıncı, motor hasarı. Plan gereği bu aşamaya alınmadı; MASTER_PROMPT'a göre ayrıntılı termal modeller ve mekanik hasar Aşama 9'da (ileri simülasyon).
 - **Vuruntu sınırı ve ateşleme avansı:** η_i sabit bir faktör.
 - **Dinamik manifold;** turbo ve kompresör (Aşama 5, modifiye).
+- **Vuruntu ve gelişmiş motor simülasyonu:** Aşama 9.
 - **Viskoz LSD, Torsen, elektronik kilit;** otomatik ve çift kavramalı şanzıman.
 - **Frenler:** PGS'ye yere karşı sürtünme elemanı olarak eklenecek (Aşama 4).
 - **Lastikler:** tekerlek torkları şimdilik dışarıdan veriliyor (Aşama 3).
-- **E46 M3 / S54 verisi:** henüz yok (Aşama 7). Tork eğrisi kalibrasyonu, kaynak takibiyle o aşamada yapılacak.
+- **E46 M3 / S54 verisi:** henüz yok (Aşama 5). Tork eğrisi kalibrasyonu, kaynak takibiyle o aşamada yapılacak.
 
 ## Aşama 3 hedefleri — Lastik, süspansiyon, zemin teması
 
