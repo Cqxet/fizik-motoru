@@ -9,6 +9,13 @@ import type { SourceRef } from '../../schemas/provenance.ts';
 
 export const E46_M3_SOURCES: readonly SourceRef[] = [
   {
+    id: 'bmwag-2005-m3-coupe-td',
+    title: 'BMW AG, "Technische Daten BMW M Fahrzeuge (M3 Coupé …)" — M3 Coupé veri sayfası (AB, 6 vites manuel)',
+    url: 'https://newsroom.bmwgroup.com/global/de/technische-daten-bmw-m-fahrzeuge-m3-coupe-m3-cabrio-m5-m6-z4-coupe-und-z4-m-roadster',
+    locator: 'BMW Group PressClub, 1 Şubat 2005; "M3 Coupé" Word eki (tek sayfa tablo). Kullanıcı indirdi; kopyası proje klasöründe.',
+    accessed: '2026-12-21',
+  },
+  {
     id: 'bmwna-2001-m3-my2002',
     title: 'BMW of North America, "BMW M3 for 2002: New Sequential Manual Gearbox and Detail Refinements" (basın bülteni, ABD pazarı)',
     url: 'https://www.press.bmwgroup.com/usa/article/attachment/T0022127EN_US/41382',
