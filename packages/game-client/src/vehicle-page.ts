@@ -8,6 +8,9 @@
 import * as THREE from 'three';
 import { COMPOUNDS, SURFACES, Vec3, Vehicle, World, type CompoundParams, type SurfaceParams, type VehicleParams } from '@ccs/physics-core';
 import { syntheticVehicle } from '@ccs/dyno';
+import { e46M3EuModel } from '@ccs/vehicle-data';
+import { TelemetryRecorder, standardVehicleChannels } from '@ccs/telemetry';
+import { DEFAULT_KEY_MAP, DriverInput, GEAR_DOWN_KEY, GEAR_UP_KEY, defaultDriverInputParams } from './input/driver-input.ts';
 import { renderLineChart, type Series } from './charts/line-chart.ts';
 import { physicsToThreePosition } from './rendering/coords.ts';
 import { TelemetryRing } from './telemetry/ring-buffer.ts';
@@ -29,6 +32,7 @@ for (const s of scenarios) scenarioSel.add(new Option(s.name, s.id));
 scenarioSel.value = 'circle';
 const surfaceSel = $<HTMLSelectElement>('surface');
 const compoundSel = $<HTMLSelectElement>('compound');
+const vehicleSel = $<HTMLSelectElement>('vehicle');
 const speedSel = $<HTMLSelectElement>('speed');
 const cameraSel = $<HTMLSelectElement>('camera');
 const forcesChk = $<HTMLInputElement>('forces');
@@ -74,12 +78,16 @@ interface Sim {
 
 const keys: KeyState = { throttle: false, left: false, right: false, clutch: false };
 let selectedGear = 0;
+let driver: DriverInput;
+let recorder: TelemetryRecorder<Vehicle>;
 let sim: Sim;
 let paused = false;
 let stepTimeAcc = 0, stepCountAcc = 0, iterAcc = 0, iterMax = 0;
 
+let e46Cache: VehicleParams | null = null;
 function vehicleParams(compound: CompoundParams): VehicleParams {
-  const base = syntheticVehicle();
+  // E46 modeli kurulumda motor kalibrasyonu yapar; bir kez kurulup saklanır.
+  const base = vehicleSel.value === 'e46' ? (e46Cache ??= e46M3EuModel().params) : syntheticVehicle();
   return { ...base, compounds: [compound, compound, compound, compound] };
 }
 
@@ -89,14 +97,17 @@ function createSim(): Sim {
   const compound = COMPOUNDS[compoundSel.value as keyof typeof COMPOUNDS] as CompoundParams;
   const ground = scenario.ground(surface);
   const world = new World({ invariantPolicy: 'halt', maxStepsPerFrame: 64 });
-  const veh = new Vehicle(vehicleParams(compound), ground);
+  const params = vehicleParams(compound);
+  const veh = new Vehicle(params, ground);
+  driver = new DriverInput(defaultDriverInputParams(params.steering.maxSteeringWheelAngle, params.drivetrain.gearbox.ratios.length));
   const t0 = world.time;
+  recorder = new TelemetryRecorder(veh, standardVehicleChannels(), 50);
   // Kuvvet üreticileri kayıt sırasıyla çağrılır: sürücü kontrolü aracın
   // adımından ÖNCE, çözücü istatistiği SONRA.
   world.addForceGenerator((w) => {
     veh.controls = {
       throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, brake: 0, handbrake: 0,
-      ...scenario.control({ veh, t: w.time - t0, dt: w.dt, keys, selectedGear }),
+      ...scenario.control({ veh, t: w.time - t0, dt: w.dt, keys, selectedGear, driver }),
     };
   });
   veh.attach(world);
@@ -106,6 +117,8 @@ function createSim(): Sim {
   });
   // Telemetri fizik adımına bağlı, 120 Hz: kısa olaylar (tümsek ~70 ms) kare hızından bağımsız yakalanır.
   world.addForceGenerator((w) => { if (w.stepCount % 2 === 0) record(2 * w.dt); });
+  // Tam telemetri (CSV), 50 Hz, fizik saatine bağlı.
+  world.addForceGenerator((w) => { recorder.step(w.dt); });
   veh.placeOnGround(0, 0, 0);
   veh.controls = { throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, brake: 0, handbrake: 0 };
   if (scenario.id === 'free') selectedGear = 0;
@@ -115,8 +128,8 @@ function createSim(): Sim {
   const terrain = buildTerrain(ground, scenario.terrain, SURFACE_COLORS[surfaceSel.value] ?? 0x8a8f96);
   scene.add(terrain, visual.group);
   $('desc').textContent = scenario.description;
-  $('hint').textContent = scenario.id === 'free'
-    ? 'W gaz · A/D direksiyon · Q/E vites · Boşluk debriyaj · sahneye tıklayıp klavyeyi kullanın'
+  $('hint').textContent = scenario.id === 'free' || scenario.id === 'track'
+    ? 'W gaz · S fren · A/D direksiyon · Q/E vites · Boşluk debriyaj · X el freni · sahneye tıklayıp klavyeyi kullanın'
     : 'Duraklatınca grafiklerin üzerine gelerek değer okuyabilirsiniz';
   return { world, veh, visual, terrain, scenario, t0, ring: new TelemetryRing(1200, 17), qRing: new TelemetryRing(1200, 4), prevV: veh.body.linearVelocity.clone(), ax: 0, ay: 0 };
 }
@@ -136,7 +149,15 @@ function reset(): void {
   stepTimeAcc = stepCountAcc = iterAcc = iterMax = 0;
 }
 
-for (const el of [scenarioSel, surfaceSel, compoundSel]) el.addEventListener('change', reset);
+for (const el of [scenarioSel, surfaceSel, compoundSel, vehicleSel]) el.addEventListener('change', reset);
+$('csv').addEventListener('click', () => {
+  const blob = new Blob([recorder.toCSV()], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `telemetri-${sim.scenario.id}-${vehicleSel.value}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
 $('reset').addEventListener('click', reset);
 forcesChk.addEventListener('change', () => { sim.visual.showForces = forcesChk.checked; });
 pauseBtn.addEventListener('click', () => {
@@ -147,15 +168,20 @@ pauseBtn.addEventListener('click', () => {
 // ---- Klavye (serbest sürüş) ----
 const keyMap: Record<string, keyof KeyState> = { KeyW: 'throttle', ArrowUp: 'throttle', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'clutch' };
 window.addEventListener('keydown', (e) => {
-  if (sim.scenario.id !== 'free') return;
+  if (sim.scenario.id !== 'free' && sim.scenario.id !== 'track') return;
   const k = keyMap[e.code];
-  if (k) { keys[k] = true; e.preventDefault(); }
-  if (e.code === 'KeyE' && !e.repeat) selectedGear = Math.min(selectedGear + 1, 6);
-  if (e.code === 'KeyQ' && !e.repeat) selectedGear = Math.max(selectedGear - 1, -1);
+  if (k) { keys[k] = true; }
+  const d = DEFAULT_KEY_MAP[e.code];
+  if (d) { driver.keys[d] = true; e.preventDefault(); }
+  if (e.code === GEAR_UP_KEY && !e.repeat) driver.shiftUp();
+  if (e.code === GEAR_DOWN_KEY && !e.repeat) driver.shiftDown();
+  selectedGear = driver.gear;
 });
 window.addEventListener('keyup', (e) => {
   const k = keyMap[e.code];
   if (k) keys[k] = false;
+  const d = DEFAULT_KEY_MAP[e.code];
+  if (d) driver.keys[d] = false;
 });
 
 // ---- Telemetri ----

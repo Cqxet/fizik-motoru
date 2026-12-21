@@ -12,6 +12,8 @@ import {
   type Vehicle,
   type VehicleControls,
 } from '@ccs/physics-core';
+import type { DriverInput } from '../input/driver-input.ts';
+import { TEST_TRACK_EXTENT, testTrackGround } from './test-track.ts';
 
 export interface KeyState {
   throttle: boolean;
@@ -37,6 +39,8 @@ export interface ScenarioContext {
   readonly keys: KeyState;
   /** Kullanıcının seçtiği vites (serbest sürüş). */
   readonly selectedGear: number;
+  /** Klavye sürüş girdisi (Aşama 7): pedal ve direksiyon rampaları, fren, el freni. */
+  readonly driver: DriverInput;
 }
 
 export interface Scenario {
@@ -96,25 +100,25 @@ function shifter() {
 
 export function createScenarios(): Scenario[] {
   const accel = shifter();
-  let freeLastGear = 0, freeShiftT = -1, freeSteer = 0;
 
   return [
     {
       id: 'free',
       name: 'Serbest sürüş (klavye)',
-      description: 'W gaz · A/D direksiyon · Q/E vites · Boşluk debriyaj. Debriyaj düşük hızda devir kontrollü otomatik kavrar. Fren Aşama 4’te.',
+      description: 'W gaz · S fren · A/D direksiyon · Q/E vites · Boşluk debriyaj · X el freni. Debriyaj düşük hızda devir kontrollü otomatik kavrar.',
       terrain: flat(-200, 200, -200, 200),
       ground: (s) => new FlatGround(s),
-      setup: (veh) => { idleRunning(veh); freeLastGear = 0; freeShiftT = -1; freeSteer = 0; },
-      control: ({ veh, t, dt, keys, selectedGear }) => {
-        if (selectedGear !== freeLastGear) { freeLastGear = selectedGear; freeShiftT = t; }
-        // Direksiyon: tuşla 1.5 rad/s hızla dön, bırakınca 3 rad/s ile ortala.
-        const target = keys.left ? 4 : keys.right ? -4 : 0;
-        const rate = target === 0 ? 3 : 1.5;
-        freeSteer += Math.min(Math.max(target - freeSteer, -rate * dt), rate * dt);
-        const clutch = keys.clutch ? 1 : autoClutch(veh, selectedGear, freeShiftT < 0 ? 1e9 : t - freeShiftT);
-        return { ignition: true, gear: selectedGear, throttle: keys.throttle ? 1 : 0, clutch, steering: freeSteer };
-      },
+      setup: (veh) => { idleRunning(veh); },
+      control: ({ veh, dt, driver }) => driver.update(dt, speedOf(veh), autoClutch(veh, driver.gear, 1e9)),
+    },
+    {
+      id: 'track',
+      name: 'Test pisti (klavye)',
+      description: '650 m düz şerit: kenarlarda kerb, 150. metrede sol izde 6 cm tümsek, 300–400 m arası %4 yokuş ve iniş, şerit dışı çim. Kontroller serbest sürüşle aynı. Zemin seçimi bu senaryoda kullanılmaz.',
+      terrain: TEST_TRACK_EXTENT,
+      ground: () => testTrackGround(),
+      setup: (veh) => { idleRunning(veh); },
+      control: ({ veh, dt, driver }) => driver.update(dt, speedOf(veh), autoClutch(veh, driver.gear, 1e9)),
     },
     {
       id: 'static',

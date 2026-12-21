@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 6** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 7** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -12,7 +12,7 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
 | `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: kaynak (provenance) şeması. Aşama 5: parça şeması (`schemas/part.ts`), BMW E46 M3 AB coupe manuel verisi (`vehicles/e46-m3-eu/`: kaynaklar, ölçülmüş değerler, tahmini değerler, fizik modeli) |
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
-| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Oyun değil |
+| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Aşama 7: araç seçimi (E46 M3 / sentetik), klavye sürüş girdisi modülü (`input/driver-input.ts`), test pisti (`scenes/test-track.ts`), telemetri CSV indirme. Oyun değil |
 | `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi, rijit cisim, motor ve aktarma organı, bütün araç adımı ölçümleri |
 | `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi, test pisti | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç. Aşama 6: `proving-ground.ts` (programlanmış sürücüyle hızlanma, ara hızlanma, fren, en yüksek hız, skidpad) |
 | `@ccs/tuning-system` | Modifiye sistemi | Aşama 5: `buildVehicle` (temel araç + parçalar → VehicleParams, dinamik kütle, sürüş yüksekliği, parça etkileri), `checkCompatibility` |
@@ -147,6 +147,12 @@ Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 - Hedefler test yazılmadan önce kaynağıyla ve aralık olarak tanımlanır (R9). Kalibrasyonda hedef olarak kullanılan ölçümler testlerde yalnızca "kalibrasyon korunuyor mu" diye dar toleransla sınanır; bağımsız ölçümler doğrulama sayılır.
 - Kalibre edilen her parametre `calibrated` olarak, önceki değeri, yöntemi ve referans kaynağıyla kaydedilir. Kalibrasyon için model kurucusu geçici değer alır (`E46M3ModelOverrides`); yayımlanan model her zaman veri dosyasındaki değerlerle kurulur.
 - Regresyon testleri aşama sonundaki değerleri ±%1.5 ile kilitler.
+
+### ADR-021 — Sahne: girdi ve zemin modülleri saf ve test edilebilir
+- Klavye girdisi (`DriverInput`) tarayıcıdan bağımsız bir modüldür: ikili tuşları zaman tabanlı rampalarla pedal ve direksiyona çevirir; direksiyon hızı ve sınırı araç hızıyla azalır; vites değişiminde otomatik debriyaj. Fizik frekansından bağımsızdır ve Node testlerinde sınanır.
+- Test pisti zemini tek bir analitik fonksiyondur (yükseklik + analitik gradyan + yüzey türü); fizik ve görsel örgü aynı fonksiyonu kullanır. Yokuş yüksekliği eğim profilinin kesin integralidir (sayısal integral, adım sayısı değiştikçe süreksizlik yaratıyordu).
+- Fizik–görsel senkronizasyonu Aşama 1'deki gibi kalır: sabit 240 Hz adım, render `World.interpolatedReferencePose(alpha)` ile ara değer.
+- Web Worker kararı (R12) hâlâ açık: tek iş parçacığında E46 adımı tarayıcı dışında ölçüldüğü gibi bütçenin ≈ %3–4'ü.
 
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.

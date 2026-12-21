@@ -2,7 +2,7 @@
 
 Kendi fizik motoruyla çalışan, gerçek araç verilerine dayalı araç dinamiği, modifiye ve sürüş simülasyonu. TypeScript, Three.js ve WebGL2 ile geliştiriliyor. Hazır fizik motoru kullanılmıyor.
 
-**Durum:** Aşama 6 (telemetri ve gerçekçilik testleri) tamamlandı: BMW E46 M3 modeli üretici ve dergi ölçümlerine göre kalibre edildi ve doğrulandı (0–100 km/h model 5.39 s, BMW 5.2 s). Bkz. [Aşama 6 raporu](docs/test-reports/phase-6.md).
+**Durum:** Aşama 7 (Three.js entegrasyonu) tamamlandı: `vehicle.html` sahnesinde BMW E46 M3 test pistinde klavyeyle sürülebiliyor (fren, el freni, vites, telemetri CSV). Bkz. [Aşama 7 raporu](docs/test-reports/phase-7.md).
 
 ## Başlangıç
 
