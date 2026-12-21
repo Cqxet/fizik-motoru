@@ -223,7 +223,9 @@ describe('geçici kayma (karkas esnekliği)', () => {
     }
     s.linearize(4000, 0, 0, P, S, dt);
     const f = s.ly.f0 - s.ly.damping * 0; // kayma durdu
-    expect(s.v).toBeCloseTo(0.0005, 9);
+    // σ o anki eğimle değiştiğinden (tire.ts, kaymaya bağlı gevşeme boyu)
+    // v = −∫V_s dt yalnızca doğrusal sınırda kesindir; 0.5 mm'de fark ≈ 2e-4 bağıl.
+    expect(s.v).toBeCloseTo(0.0005, 6);
     // Sönüm terimi (c·(a − v)/dt) durunca sıfırdır; kalan yay kuvveti.
     expect(f / (160e3 * s.v)).toBeCloseTo(1, 2);
   });

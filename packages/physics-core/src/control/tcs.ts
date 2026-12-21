@@ -6,7 +6,10 @@
  *                 (dört çekerde: en yavaş tekerlek)
  *   kayma         s_i = (ω_i·R_i − v_ref) / max(v_ref, v_min)   (tahrikli tekerlekler)
  *   motor müdahalesi: e = max_i(s_i) − s_hedef
- *                 gaz çarpanı = clamp(1 − k_p·e − k_i·∫e, 0, 1)   (∫e ≥ 0, anti-windup)
+ *                 gaz çarpanı = clamp(1 − k_p·e − k_i·∫e, 0, 1)
+ *                 anti-windup: 0 ≤ ∫e ≤ 1/k_i (integral tek başına gazı tam kesebilir,
+ *                 daha fazlası birikmez; büyük kalkış kaymasında integral sınırsız
+ *                 büyüyüp kayma bittikten sonra gazı saniyelerce kesik tutmasın)
  *   fren müdahalesi: tek tekerlek patinajında (açık diferansiyel) hızlı
  *                 dönen tekerleğe P = k_fren·max(0, s_i − s_hedef)
  * Denetim örnekleme frekansında çalışır; çıktılar örneklemeler arasında tutulur.
@@ -83,7 +86,8 @@ export class Tcs {
       if (driven[i]) worst = Math.max(worst, s);
     }
     const e = worst - p.targetSlip;
-    this.integral = Math.max(0, this.integral + e * T);
+    const iMax = p.ki > 0 ? 1 / p.ki : 0;
+    this.integral = Math.min(Math.max(0, this.integral + e * T), iMax);
     if (e < 0 && this.integral === 0) this.throttleFactor = 1;
     else this.throttleFactor = Math.min(Math.max(1 - p.kp * Math.max(e, 0) - p.ki * this.integral, 0), 1);
     // Fren müdahalesi: aks içinde tek tekerlek patinajı (diğerinden belirgin hızlı).

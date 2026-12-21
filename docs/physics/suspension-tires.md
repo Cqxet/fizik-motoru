@@ -58,6 +58,14 @@ u̇ = V_sx − |V_x|·u/σ_x ,   σ_x = Kx/C_Fx   (gevşeme uzunluğu = kayma ri
 
 Yanal yön aynı biçimdedir (v, σ_y = Ky/C_Fy). σ, MF'nin o anki yük ve basınçtaki rijitliğinden hesaplanır.
 
+**Aşama 4 değişikliği — kaymaya bağlı gevşeme boyu.** σ artık sıfır kaymadaki K ile değil, o anki kayma noktasındaki eğimle hesaplanır (Pacejka 2006 §7.2, doğrusal olmayan biçim):
+
+```
+σ_x = max(∂Fx/∂κ', 0.05·Kx) / C_Fx ,   σ_y = max(∂Fy/∂tan α', 0.05·Ky) / C_Fy
+```
+
+Eğim bir önceki adımın doğrusallaştırmasından gelir. σ değiştiğinde κ' = u/σ ve tan α' = v/σ sürekli tutulur (u, v yeniden ölçeklenir). Doğrusal bölgede davranış eskisiyle aynıdır. Neden: sabit σ ile kilitli tekerlekte κ' = −1 için u = −σ (sentetik lastikte ≈ 18 cm) birikiyordu; araç durunca bu sapma yay gibi boşalıp aracı ≈ 0.9 m/s ile geri itiyordu. Yeni biçimde duran lastiğin yay rijitliği her kayma düzeyinde C olur ve depolanan enerji F²/(2C) ile sınırlıdır.
+
 Adım içinde örtük doğrusallaştırma yapılır:
 
 ```

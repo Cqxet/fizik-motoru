@@ -2,7 +2,7 @@
  * Aerodinamik eleman ve rüzgâr birim testleri; lastik ısıl modeli.
  */
 import { describe, expect, it } from 'vitest';
-import { airDensity, elementForce, gripFactor, tireTemperatureStep, validateAero, windAt, COMPOUNDS, type AeroElement } from '../src/index.ts';
+import { airDensity, elementForce, gripFactor, tireTemperatureStep, validateAero, windAt, COMPOUNDS, type AeroElement, type CompoundParams } from '../src/index.ts';
 import { Vec3 } from '../src/index.ts';
 import { testTire } from './fixtures.ts';
 
@@ -76,8 +76,8 @@ describe('lastik ısıl modeli', () => {
   });
 
   it('soğuk (ortam 288 K) slick, soğuk sokak lastiğinden az tutar; sıcakken çok daha fazla', () => {
-    const cold = (c: typeof COMPOUNDS.street): number => c.mu * gripFactor(c.temperature, 288);
-    const warm = (c: typeof COMPOUNDS.street): number => c.mu * gripFactor(c.temperature, c.temperature.optimum);
+    const cold = (c: CompoundParams): number => c.mu * gripFactor(c.temperature, 288);
+    const warm = (c: CompoundParams): number => c.mu * gripFactor(c.temperature, c.temperature.optimum);
     expect(cold(COMPOUNDS.slick)).toBeLessThan(cold(COMPOUNDS.street));
     expect(warm(COMPOUNDS.slick) / warm(COMPOUNDS.street)).toBeCloseTo(1.35, 9);
   });

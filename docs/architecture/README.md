@@ -123,8 +123,17 @@ Bu yaklaşım R1'i kapatır:
 
 Karkas sönümü hızla söner (`carcassDampingFadeSpeed`): düşük hızdaki salınımı söndürür, yüksek hızdaki gevşeme tepkisini değiştirmez.
 
+**Aşama 4 eki:** `σ` sabit `K/C` değil, o anki kayma noktasındaki eğimden hesaplanır (`σ = max(∂F/∂κ', 0.05·K)/C`); `κ'` sürekli tutulur. Sabit `σ` ile kayan lastikte fiziksel olmayan büyük sapma birikiyor ve araç durunca geri boşalıyordu. Ayrıntı: [suspension-tires.md](../physics/suspension-tires.md).
+
 ### ADR-017 — Yüzeyler ve hamurlar: ölçek faktörü, tahmini veri
 Zemin türü ve lastik hamuru, MF ölçek faktörleri (μ, K, yük hassasiyeti, eğrilik) ve yuvarlanma direnci eki olarak etkir. Gevşek zeminlerde (çakıl, çim, toprak) hamura özgü bir tutunma çarpanı (`looseSurfaceGrip`) eklenir. Bütün değerler `estimated`'dır ve yalnızca göreceli karşılaştırma içindir. Gerçek ralli veya çakıl lastiği davranışı (kar/çamur kazıma kuvveti, sürükleme) modelde yoktur. Sıcaklık pencereleri Aşama 4 (fren/lastik ısınması) ve Aşama 9'a bırakıldı.
+
+### ADR-018 — Fren, ABS/TCS ve aerodinamik
+- Fren torku, tekerleğin gövdeye göre dönüş satırında yuvarlanma direnciyle aynı Coulomb sürtünme elemanına eklenen kapasitedir (ADR-012): kilitlenme ve kayma geçişi titreşimsizdir. Hidrolik zincir pedal → servo → ana silindir → oran valfi → hat gecikmesi → kaliper; disk ısısı toplu kütle, balata μ(T) tablosu (fade) ve enerjiyle orantılı aşınma.
+- ABS ve TCS fren modelinden ayrı modüllerdir; yalnızca tekerlek hızlarını görür, sabit örnekleme frekansında çalışır, çıktıları örneklemeler arasında tutulur. TCS integrali `[0, 1/k_i]` aralığında sınırlıdır (anti-windup).
+- Aerodinamik, basınç merkezli elemanlar listesidir; kuvvetler her elemanın noktasında uygulandığı için yunuslama/yalpa/sapma momentleri kendiliğinden oluşur. Rüzgâr sabit + esinti; hava yoğunluğu ortamdan.
+- Lastik sıcaklığı tek düğümlü toplu modeldir; hamurun sıcaklık penceresi tepe μ'yü ölçekler. Ayrıntılı termal model Aşama 9'da.
+Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Aşama 7'de karar verilecek. Bunun için çekirdek API'si saf bir `step(state, input, dt)` biçiminde ve düz typed-array durumuyla tasarlanacak; böylece iki seçenek de açık kalır.

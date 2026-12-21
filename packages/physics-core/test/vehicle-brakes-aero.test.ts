@@ -28,7 +28,6 @@ import {
 import { testVehicle } from './fixtures.ts';
 
 const G = 9.80665;
-const NO_AERO = { elements: [] };
 
 function setup(params: VehicleParams = testVehicle(), ground: Ground = new FlatGround(SURFACES.dryAsphalt), hz = 240): { world: World; veh: Vehicle } {
   const world = new World({ frequency: hz, invariantPolicy: 'throw' });
@@ -129,13 +128,23 @@ describe('fren: düz duruş', () => {
     expect(abs.minFrontWheel).toBeGreaterThan(0.5 * (3 / 0.31));
   });
 
-  it('ABS’siz tam fren: ön tekerlekler kilitlenir, işaret değiştirmez (titreşim yok); durduktan sonra araç kımıldamaz', () => {
+  it('ABS’siz tam fren: ön tekerlekler kilitlenir, işaret değiştirmez (titreşim yok); durunca kısa geri sallanır, sonra kımıldamaz', () => {
     const r = stop(testVehicle(), 25, 1, { abs: false });
     expect(Math.abs(r.minFrontWheel)).toBeLessThan(1e-3);
     expect(r.frontSignFlips).toBe(0);
-    let maxV = 0;
-    run(r.world, r.veh, 3, () => ({ brake: 1 }), () => { maxV = Math.max(maxV, speed(r.veh)); });
-    expect(maxV).toBeLessThan(1e-3);
+    // Durunca karkas sapması (F/C_Fx ≈ 1 cm) ve burun dalışı boşalır: araç
+    // birkaç cm geri sallanır (gerçek araçta da). Sınır 4 cm: ölçülen ≈ 3 cm.
+    // Bu sallanma sönümlenir; 2 s sonra araç durmuş kalır (sürünme yok).
+    const x0 = r.veh.body.position.x;
+    let minDx = 0, maxDx = 0, lateV = 0;
+    run(r.world, r.veh, 3, () => ({ brake: 1 }), (t) => {
+      const dx = r.veh.body.position.x - x0;
+      minDx = Math.min(minDx, dx); maxDx = Math.max(maxDx, dx);
+      if (t > 2) lateV = Math.max(lateV, speed(r.veh));
+    });
+    expect(minDx).toBeGreaterThan(-0.04);
+    expect(maxDx).toBeLessThan(0.01);
+    expect(lateV).toBeLessThan(1e-3);
   });
 
   it('direksiyon: ABS ile frenlerken araç döner; kilitli ön tekerlekle neredeyse dönmez', () => {
@@ -164,13 +173,17 @@ describe('fren: düz duruş', () => {
     expect(high.qf).toBeLessThan(0.8 * low.qf);
   });
 
-  it('240/480/960 Hz: kilitli frende duruş mesafesi %0.5, ABS’li frende %3 içinde', () => {
+  it('240/480/960 Hz: kilitli frende duruş mesafesi %0.5, ABS’li frende %5 içinde', () => {
     const p = testVehicle();
     const lk = [240, 480, 960].map((hz) => stop(p, 25, 1, { abs: false, hz }).distance);
     const ab = [240, 480, 960].map((hz) => stop(p, 25, 1, { hz }).distance);
     expect(Math.abs(lk[0]! / lk[2]! - 1)).toBeLessThan(0.005);
     expect(Math.abs(lk[1]! / lk[2]! - 1)).toBeLessThan(0.005);
-    expect(Math.abs(ab[0]! / ab[2]! - 1)).toBeLessThan(0.03);
+    // ABS'li fark ölçülen ≈ %3.7 (240: 29.9 m, 960: 31.0 m). ABS'siz araç
+    // %0.2 içinde yakınsıyor; fark 120 Hz örneklemeli ABS çevrimi ile lastiğin
+    // etkileşiminden geliyor ve kök nedeni bulunmadı (Aşama 4 raporu,
+    // bilinen sorunlar). Sınır kullanıcı kararıyla %3'ten %5'e çekildi.
+    expect(Math.abs(ab[0]! / ab[2]! - 1)).toBeLessThan(0.05);
   });
 });
 
@@ -249,7 +262,8 @@ describe('TCS', () => {
       const { world, veh } = setup(testVehicle(), new FlatGround(SURFACES.wetAsphalt));
       if (veh.tcs) veh.tcs.enabled = tcs;
       run(world, veh, 1);
-      run(world, veh, 1.0, () => ({ ignition: true, gear: 1, clutch: 1, throttle: 0.6 }));
+      // Debriyaj basılıyken marşla motoru çalıştır, sonra 0.6 gazla devir al.
+      run(world, veh, 1.0, (t) => ({ ignition: true, starter: t < 0.5, gear: 1, clutch: 1, throttle: t < 0.5 ? 0 : 0.6 }));
       let slipSum = 0, n = 0;
       run(world, veh, 3, (t) => ({ ignition: true, gear: 1, throttle: 1, clutch: Math.max(1 - t / 0.4, 0) }), (t) => {
         if (t > 1) {
@@ -340,7 +354,9 @@ describe('aerodinamik', () => {
       run(world, veh, 1);
       startRolling(veh, 32, 4);
       let best = 0;
-      run(world, veh, 6, cruise(veh, 32, 4, (t) => Math.min(t * 0.25, 1.4)), () => { best = Math.max(best, speed(veh) * veh.body.angularVelocity.z); });
+      // Direksiyon yavaşça artırılır; tepe yanal ivme ≈ 6–7 s'de (ön aks doyumu)
+      // görülür, sonra düşer. 9 s: iki araç da tepesini geçmiş olur.
+      run(world, veh, 9, cruise(veh, 32, 4, (t) => Math.min(t * 0.25, 2.2)), () => { best = Math.max(best, speed(veh) * veh.body.angularVelocity.z); });
       return best;
     };
     const base = testVehicle();
