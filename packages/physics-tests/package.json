@@ -8,7 +8,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@ccs/dyno": "0.0.0",
     "@ccs/physics-core": "0.0.0",
-    "@ccs/units": "0.0.0"
+    "@ccs/tuning-system": "0.0.0",
+    "@ccs/units": "0.0.0",
+    "@ccs/vehicle-data": "0.0.0"
   }
 }

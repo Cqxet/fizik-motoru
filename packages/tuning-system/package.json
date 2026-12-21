@@ -1,0 +1,17 @@
+{
+  "name": "@ccs/tuning-system",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Modifiye sistemi: temel araç + takılı parçalar → fizik çekirdeği parametreleri (dinamik kütle, uyumluluk).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ccs/physics-core": "0.0.0",
+    "@ccs/vehicle-data": "0.0.0"
+  }
+}

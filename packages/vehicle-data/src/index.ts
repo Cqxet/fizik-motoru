@@ -1,8 +1,8 @@
 /**
  * @ccs/vehicle-data — genel giriş noktası.
  *
- * Aşama 0: yalnızca veri kaynağı (provenance) modeli ve doğrulayıcısı.
- * BMW E46 M3 verisi Aşama 5'te, kaynak araştırmasıyla birlikte eklenecek.
+ * Veri kaynağı (provenance) modeli ve doğrulayıcısı (Aşama 0); modifiye
+ * parçası şeması (Aşama 5).
  */
 export {
   PROVENANCES,
@@ -17,3 +17,5 @@ export type {
   ProvenanceIssue,
   ProvenanceSummary,
 } from './schemas/provenance.ts';
+export { PART_CATEGORIES, validatePart } from './schemas/part.ts';
+export type { Axle, Vec3Tuple, PartCategory, SourcedMassElement, PartEffect, PartDefinition } from './schemas/part.ts';
