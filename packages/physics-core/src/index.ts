@@ -61,6 +61,11 @@ export { Powertrain, type DriverControls } from './drivetrain/powertrain.ts';
 
 export * from './suspension/suspension.ts';
 export * from './suspension/steering.ts';
+export * from './brakes/brakes.ts';
+export * from './control/abs.ts';
+export * from './control/tcs.ts';
+export * from './aerodynamics/aero.ts';
+export * from './tires/tire-thermal.ts';
 export * from './vehicle/vehicle.ts';
 
 export {

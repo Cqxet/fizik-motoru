@@ -39,7 +39,12 @@ import { Powertrain, type DriverControls } from '../drivetrain/powertrain.ts';
 import type { DrivetrainParams } from '../drivetrain/drivetrain.ts';
 import type { EngineParams } from '../engine/engine-model.ts';
 import type { AmbientConditions } from '../engine/air.ts';
-import { ISA_SEA_LEVEL } from '../engine/air.ts';
+import { ISA_SEA_LEVEL, airDensity } from '../engine/air.ts';
+import { BrakeSystem, type BrakeSystemParams } from '../brakes/brakes.ts';
+import { Abs, type AbsParams } from '../control/abs.ts';
+import { Tcs, type TcsParams } from '../control/tcs.ts';
+import { NO_WIND, elementForce, validateAero, windAt, type AeroParams, type Wind } from '../aerodynamics/aero.ts';
+import { gripFactor, tireTemperatureStep } from '../tires/tire-thermal.ts';
 import { createGroundSample, type Ground, type GroundSample } from '../collision/ground.ts';
 import { TireState, effectiveRollingRadius, verticalStiffness, type TireParams } from '../tires/tire.ts';
 import { combineScaling, validateCompound, type CompoundParams } from '../tires/compounds.ts';
@@ -67,11 +72,34 @@ export interface VehicleParams {
   readonly drivetrain: Omit<DrivetrainParams, 'engineInertia' | 'wheelInertia'>;
   /** Motor krank ekseni (gövde), dönüş yönü dahil. Boyuna motor: (±1, 0, 0). */
   readonly engineAxis: Readonly<Vec3>;
+  readonly brakes: BrakeSystemParams;
+  readonly aero: AeroParams;
+  /** ABS ve TCS denetleyicileri; null: araçta yok. */
+  readonly abs: AbsParams | null;
+  readonly tcs: TcsParams | null;
 }
 
 export interface VehicleControls extends DriverControls {
   /** Direksiyon simidi açısı, rad (pozitif sola). */
   readonly steering: number;
+  /** Fren pedalı 0..1. */
+  readonly brake: number;
+  /** El freni 0..1 (arka tekerlekler). */
+  readonly handbrake: number;
+}
+
+/** Aracın toplam aerodinamik yükü (gövde çerçevesi) ve aks bastırma payları, N. */
+export interface AeroState {
+  drag: number;
+  side: number;
+  /** Toplam bastırma (pozitif aşağı). */
+  downforce: number;
+  /** Bastırmanın ön ve arka akslara eşdeğer dağılımı (moment dengesiyle). */
+  downforceFront: number;
+  downforceRear: number;
+  airDensity: number;
+  /** Havaya göre hız, m/s. */
+  airspeed: number;
 }
 
 export interface CornerState {
@@ -101,12 +129,23 @@ export interface CornerState {
   surface: string;
   /** Ham MF yanal kuvvet ve yüklerin telemetrisi için ek: yuvarlanma direnci torku. */
   rollingResistanceTorque: number;
+  /** Son adımın fren torku, N·m (kayan tekerlekte kapasite, kilitli tekerlekte tutulan tork). */
+  brakeTorque: number;
+  /** Etkin yuvarlanma yarıçapı, m. */
+  effectiveRadius: number;
+  /** Lastik (toplu) sıcaklığı, K. */
+  tireTemperature: number;
+  /** Temas yüzeyindeki kayma sürtünmesi gücü, W. */
+  slipPower: number;
+  /** Sıcaklık penceresinden gelen tutuş çarpanı. */
+  gripFactor: number;
 }
 
 function createCornerState(): CornerState {
   return {
     q: 0, qDot: 0, inContact: false, Fz: 0, Fx: 0, Fy: 0, Mz: 0, kappa: 0, alpha: 0, gamma: 0, steer: 0, deflection: 0, vx: 0,
     contactPoint: new Vec3(), hubPosition: new Vec3(), axle: new Vec3(), surface: '', rollingResistanceTorque: 0,
+    brakeTorque: 0, effectiveRadius: 0, tireTemperature: 0, slipPower: 0, gripFactor: 1,
   };
 }
 
@@ -179,7 +218,16 @@ export class Vehicle {
   readonly corners: CornerState[];
   ground: Ground;
   ambient: AmbientConditions = ISA_SEA_LEVEL;
-  controls: VehicleControls = { throttle: 0, clutch: 0, gear: 0, ignition: true, starter: false, steering: 0 };
+  controls: VehicleControls = { throttle: 0, clutch: 0, gear: 0, ignition: true, starter: false, steering: 0, brake: 0, handbrake: 0 };
+  readonly brakes: BrakeSystem;
+  readonly abs: Abs | null;
+  readonly tcs: Tcs | null;
+  wind: Wind = NO_WIND;
+  /** Yol yüzeyi sıcaklığı, K; null: ortam havası sıcaklığı. */
+  roadTemperature: number | null = null;
+  /** Araç içi saat (rüzgâr esintisi için), s. */
+  time = 0;
+  readonly aeroState: AeroState = { drag: 0, side: 0, downforce: 0, downforceFront: 0, downforceRear: 0, airDensity: 0, airspeed: 0 };
   lastSolve: SolverResult = { iterations: 0, residual: 0 };
   /** Son adımda çözücüye giden eleman sayısı ve genelleştirilmiş boyut. */
   dimension = 0;
@@ -208,6 +256,16 @@ export class Vehicle {
   private damperElems: FrictionElement[] = [];
   private tireBase = 0;
   private readonly rollCap = new Float64Array(4);
+  private readonly brakeCap = new Float64Array(4);
+  private readonly targetPressure = new Float64Array(4);
+  private readonly brakePower = new Float64Array(4);
+  private readonly radii = new Float64Array(4);
+  private readonly driven: boolean[];
+  private readonly engineControls = { throttle: 0, clutch: 0, gear: 0, ignition: true, starter: false };
+  private readonly frontAxleX: number;
+  private readonly rearAxleX: number;
+  private readonly af = { x: 0, y: 0, z: 0 };
+  private readonly windW = { x: 0, y: 0, z: 0 };
 
   // Geçici vektörler
   private readonly v1 = new Vec3();
@@ -228,6 +286,7 @@ export class Vehicle {
     params.corners.forEach(validateCorner);
     params.compounds.forEach(validateCompound);
     validateSteering(params.steering);
+    validateAero(params.aero);
     this.params = params;
     this.ground = ground;
     const sprung = sprungMassProperties(params);
@@ -246,6 +305,21 @@ export class Vehicle {
     this.frontTrack = Math.abs(h[0]!.y - h[1]!.y);
     this.engineAxisUnit = params.engineAxis.clone();
     this.engineAxisUnit.normalize();
+    this.frontAxleX = 0.5 * (h[0]!.x + h[1]!.x);
+    this.rearAxleX = 0.5 * (h[2]!.x + h[3]!.x);
+    this.brakes = new BrakeSystem(params.brakes, this.ambient.temperature);
+    this.abs = params.abs ? new Abs(params.abs) : null;
+    this.tcs = params.tcs ? new Tcs(params.tcs) : null;
+    const lay = params.drivetrain.layout;
+    this.driven = [lay !== 'RWD', lay !== 'RWD', lay !== 'FWD', lay !== 'FWD'];
+    // Lastikler başlangıçta hamurun en iyi sıcaklığında (ısınmış) kabul edilir;
+    // soğuk başlangıç için setTireTemperatures().
+    for (let i = 0; i < 4; i++) this.corners[i]!.tireTemperature = params.compounds[i]!.temperature.optimum;
+  }
+
+  /** Bütün lastiklerin sıcaklığını ayarlar, K. */
+  setTireTemperatures(T: number): void {
+    for (const c of this.corners) c.tireTemperature = T;
   }
 
   /** World'e gövdeyi ve kuvvet üreticisini ekler. */
@@ -291,6 +365,10 @@ export class Vehicle {
     d.wheelSpeeds.fill(0);
     d.engineSpeed = 0;
     d.inputShaftSpeed = 0;
+    this.abs?.reset();
+    this.tcs?.reset();
+    this.brakes.pressure.fill(0);
+    this.brakes.driverPressure.fill(0);
     this.updateCornerPoses();
     for (let i = 0; i < 4; i++) this.prevSteer[i] = this.corners[i]!.steer;
   }
@@ -340,8 +418,10 @@ export class Vehicle {
       const rr = new Float64Array(n);
       rr[BODY + sys.wheelOffset + i] = 1;
       this.rollRows.push(rr);
-      const cap = this.rollCap;
-      els.push({ name: `rolling-${i}`, row: rr, capacity: () => cap[i]! });
+      // Yuvarlanma direnci ve fren aynı satırda (tekerleğin göbeğe göre
+      // dönüşü) iki Coulomb sürtünmesidir: kapasiteleri toplanır.
+      const cap = this.rollCap, bcap = this.brakeCap;
+      els.push({ name: `wheel-friction-${i}`, row: rr, capacity: () => cap[i]! + bcap[i]! });
     }
     for (let i = 0; i < 4; i++) {
       const rd = new Float64Array(n);
@@ -385,8 +465,31 @@ export class Vehicle {
     for (let i = 0; i < 4; i++) u[6 + i] = this.corners[i]!.qDot;
     d.writeVelocities(u, BODY);
 
+    // ---- Fren, ABS, TCS (yalnızca tekerlek hızı algılayıcıları) ----
+    this.time += dt;
+    for (let i = 0; i < 4; i++) {
+      const r = this.corners[i]!.effectiveRadius;
+      this.radii[i] = r > 0 ? r : P.tires[i]!.mf.UNLOADED_RADIUS;
+    }
+    const br = this.brakes;
+    br.updateDriver(c.brake, dt);
+    const target = this.targetPressure;
+    if (this.abs) this.abs.step(dt, d.wheelSpeeds, this.radii, br.driverPressure, target);
+    else target.set(br.driverPressure);
+    const ec = this.engineControls;
+    ec.throttle = c.throttle; ec.clutch = c.clutch; ec.gear = c.gear; ec.ignition = c.ignition; ec.starter = c.starter;
+    if (this.tcs) {
+      this.tcs.step(dt, d.wheelSpeeds, this.radii, this.driven);
+      if (this.tcs.enabled) {
+        ec.throttle *= this.tcs.throttleFactor;
+        for (let i = 0; i < 4; i++) target[i] = Math.max(target[i]!, this.tcs.brakePressure[i]!);
+      }
+    }
+    br.updatePressure(target, c.handbrake);
+    this.brakeCap.set(br.torqueCapacity);
+
     // ---- Motor ----
-    const eng = pt.engine.update(d.engineSpeed, c, this.ambient, dt);
+    const eng = pt.engine.update(d.engineSpeed, ec, this.ambient, dt);
     const dtInputs = { engineDriveTorque: eng.driveTorque, engineFrictionCapacity: eng.frictionTorqueCapacity, clutchPedal: c.clutch };
     d.beginStep(dtInputs, u, BODY);
 
@@ -401,6 +504,7 @@ export class Vehicle {
     d.addGeneralizedForces(dtInputs, tau, BODY);
 
     for (let i = 0; i < 4; i++) this.cornerKinematicsAndForces(i, dt, gravity);
+    this.aeroForces();
     for (let i = 0; i < 4; i++) {
       const st = this.corners[i]!.steer;
       this.steerRate[i] = (st - this.prevSteer[i]!) / dt;
@@ -469,9 +573,68 @@ export class Vehicle {
       cs.Fy = lam[this.tireBase + 2 * i + 1]! / dt;
       cs.kappa = tire.kappa;
       cs.alpha = tire.alpha;
-      cs.rollingResistanceTorque = lam[this.tireBase + 8 + i]! / dt;
+      // Tekerlek sürtünme satırının torku yuvarlanma ve fren kapasitelerine
+      // oranla paylaştırılır (kayarken ikisi de kapasitededir; kilitliyken
+      // paylaşım belirsizdir ama güç sıfırdır).
+      const T = lam[this.tireBase + 8 + i]! / dt;
+      const cr = this.rollCap[i]!, cb = this.brakeCap[i]!;
+      const share = cr + cb > 0 ? cb / (cr + cb) : 0;
+      cs.brakeTorque = T * share;
+      cs.rollingResistanceTorque = T - cs.brakeTorque;
+      const spin = Math.abs(u[BODY + sys.wheelOffset + i]!);
+      this.brakePower[i] = Math.abs(cs.brakeTorque) * spin;
+      // Lastik ısısı: temas yüzeyinde kayma gücü + yuvarlanma kaybı.
+      cs.slipPower = cs.inContact ? Math.abs(cs.Fx * vsx) + Math.abs(cs.Fy * vsy) : 0;
+      const tAir = this.ambient.temperature;
+      cs.tireTemperature = tireTemperatureStep(
+        P.tires[i]!.thermal, cs.tireTemperature, cs.slipPower, Math.abs(cs.rollingResistanceTorque) * spin,
+        Math.hypot(v.x, v.y, v.z), tAir, this.roadTemperature ?? tAir, cs.inContact, dt,
+      );
     }
+    this.brakes.updateThermal(this.brakePower, Math.hypot(u[0]!, u[1]!, u[2]!), this.ambient.temperature, dt);
     d.readVelocities(u, BODY, dt, lam, 0);
+  }
+
+  /**
+   * Aerodinamik kuvvetler: her eleman kendi basınç merkezinde, araç ve
+   * rüzgâr hızından (açık kuvvet; dF/dv küçük, dt·(dF/dv)/m ≪ 1).
+   */
+  private aeroForces(): void {
+    const P = this.params, body = this.body, R = body.rotation, Re = R.e;
+    const v = body.linearVelocity, w = body.angularVelocity, x = body.position;
+    const tau = this.tau, st = this.aeroState;
+    const rho = airDensity(this.ambient.pressure, this.ambient.temperature);
+    windAt(this.wind, this.time, this.windW);
+    st.drag = 0; st.side = 0; st.downforce = 0; st.airDensity = rho;
+    let pitchMoment = 0; // bastırmanın arka aksa göre momenti (gövde x ekseni boyunca)
+    const ww = this.windW, f = this.af, pw = this.v1;
+    for (const e of P.aero.elements) {
+      body.referencePointToWorld(this.v2.copy(e.position), pw);
+      const rx = pw.x - x.x, ry = pw.y - x.y, rz = pw.z - x.z;
+      // Noktanın havaya göre hızı (dünya) → gövde çerçevesi (Rᵀ).
+      const vx = v.x + w.y * rz - w.z * ry - ww.x;
+      const vy = v.y + w.z * rx - w.x * rz - ww.y;
+      const vz = v.z + w.x * ry - w.y * rx - ww.z;
+      const bx = Re[0]! * vx + Re[3]! * vy + Re[6]! * vz;
+      const by = Re[1]! * vx + Re[4]! * vy + Re[7]! * vz;
+      const bz = Re[2]! * vx + Re[5]! * vy + Re[8]! * vz;
+      const height = pw.z - this.ground.sample(pw.x, pw.y, this.sample).height;
+      elementForce(e, rho, bx, by, bz, height, f);
+      st.drag -= f.x; st.side += f.y; st.downforce -= f.z;
+      pitchMoment += -f.z * (e.position.x - this.rearAxleX);
+      // Dünya kuvveti F = R·f, moment r × F.
+      const Fx = Re[0]! * f.x + Re[1]! * f.y + Re[2]! * f.z;
+      const Fy = Re[3]! * f.x + Re[4]! * f.y + Re[5]! * f.z;
+      const Fz = Re[6]! * f.x + Re[7]! * f.y + Re[8]! * f.z;
+      tau[0] = tau[0]! + Fx; tau[1] = tau[1]! + Fy; tau[2] = tau[2]! + Fz;
+      tau[3] = tau[3]! + ry * Fz - rz * Fy;
+      tau[4] = tau[4]! + rz * Fx - rx * Fz;
+      tau[5] = tau[5]! + rx * Fy - ry * Fx;
+    }
+    const L = this.frontAxleX - this.rearAxleX;
+    st.downforceFront = pitchMoment / L;
+    st.downforceRear = st.downforce - st.downforceFront;
+    st.airspeed = Math.hypot(v.x - ww.x, v.y - ww.y, v.z - ww.z);
   }
 
   private rotorAxisWorld(axis: 'engine' | 'axle' | 0 | 1 | 2 | 3, out: Vec3): Vec3 {
@@ -614,6 +777,8 @@ export class Vehicle {
     cs.vx = vx;
 
     combineScaling(P.compounds[i]!, sm.surface, this.scaling);
+    cs.gripFactor = gripFactor(P.compounds[i]!.temperature, cs.tireTemperature);
+    this.scaling.mu *= cs.gripFactor;
     tire.linearize(Fz, cs.gamma, vx, pressure, this.scaling, dt);
     cs.Mz = tire.forces.Mz;
 
@@ -626,6 +791,7 @@ export class Vehicle {
       const cpt = cs.contactPoint;
       const rcx = cpt.x - x.x, rcy = cpt.y - x.y, rcz = cpt.z - x.z;
       const Re = effectiveRollingRadius(tp, cs.deflection);
+      cs.effectiveRadius = Re;
       // d = temas yönü (jant düzleminde aşağı): (c − p_h)/|..|
       let dx = cpt.x - ph.x, dy = cpt.y - ph.y, dz = cpt.z - ph.z;
       const dl = Math.hypot(dx, dy, dz) || 1;

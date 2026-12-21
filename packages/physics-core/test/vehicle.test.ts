@@ -32,6 +32,7 @@ import {
 import { rpm, testVehicle } from './fixtures.ts';
 
 const G = 9.80665;
+const NO_AERO = { elements: [] };
 
 function setup(params: VehicleParams = testVehicle(), ground: Ground = new FlatGround(SURFACES.dryAsphalt), hz = 240): { world: World; veh: Vehicle } {
   const world = new World({ frequency: hz, invariantPolicy: 'throw' });
@@ -45,7 +46,7 @@ function run(world: World, veh: Vehicle, seconds: number, ctl: (t: number) => Pa
   const n = Math.round(seconds / world.dt);
   for (let i = 0; i < n; i++) {
     const t = i * world.dt;
-    veh.controls = { throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, ...ctl(t) };
+    veh.controls = { throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, brake: 0, handbrake: 0, ...ctl(t) };
     world.step();
     each?.(t + world.dt);
   }
@@ -184,7 +185,8 @@ describe('dikey dinamik', () => {
 
   it('havada: doğrusal momentum yalnızca yerçekimiyle değişir, açısal momentum korunur; hata birinci dereceden yakınsar', () => {
     const errors = [240, 480].map((hz) => {
-      const { world, veh } = setup(testVehicle(), new FlatGround(SURFACES.dryAsphalt), hz);
+      // Aerodinamik dış kuvvettir; korunum denetimi için kapalı.
+      const { world, veh } = setup(testVehicle({ aero: NO_AERO }), new FlatGround(SURFACES.dryAsphalt), hz);
       veh.body.position.z += 2; // zeminden uzak: temas yok
       veh.body.updateDerived();
       veh.body.linearVelocity.set(10, 2, 5);
@@ -352,7 +354,8 @@ describe('ağırlık aktarımı ve gövde hareketleri', () => {
   });
 
   it('boyuna yük aktarımı: ΔFz_arka·L = m·a_x·h + ΣJ·α (dönen tekerlek ataleti dahil) ±%3', () => {
-    const { world, veh } = setup();
+    // Sürüklenme ve kaldırma momenti bu dengeye girmez: aerodinamik kapalı (ayrı testi aero.test.ts'de).
+    const { world, veh } = setup(testVehicle({ aero: NO_AERO }));
     run(world, veh, 1);
     const static0 = veh.corners[2]!.Fz + veh.corners[3]!.Fz;
     startRolling(veh, 10, 2);

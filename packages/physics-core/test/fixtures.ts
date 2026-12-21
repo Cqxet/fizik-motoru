@@ -18,7 +18,66 @@ import {
   type MagicFormulaCoefficients,
   type TireParams,
   type VehicleParams,
+  type BrakeSystemParams,
+  type AeroParams,
+  type AbsParams,
+  type TcsParams,
 } from '../src/index.ts';
+
+/**
+ * Sentetik fren sistemi: 1500 kg sınıfı sokak aracı mertebesinde (tandem ana
+ * silindir, vakum servosu, önde yüzer tek pistonlu kaliper + havalandırmalı
+ * disk, arkada oran valfi). Gerçek bir aracın verisi DEĞİLDİR; büyüklükler
+ * 1 g frenlemenin pedalın ≈ %30'unda, ön aksın önce kilitleneceği biçimde
+ * seçildi. Balata μ(T): sokak balatası mertebesi, ≈ 500 °C üstünde fade.
+ */
+export function testBrakes(): BrakeSystemParams {
+  const padFriction = new Table1D([293, 373, 573, 773, 873, 973], [0.36, 0.4, 0.42, 0.38, 0.3, 0.22]);
+  return {
+    maxPedalForce: 500,
+    pedalRatio: 4,
+    booster: { gain: 4, maxOutputForce: 9000 },
+    masterCylinder: { kind: 'tandem', diameter: 0.0238 },
+    proportioningValve: { kneePressure: 4e6, slope: 0.4 },
+    lineTimeConstant: 0.03,
+    front: {
+      pistonDiameter: 0.057, pistonsPerSide: 1, discOuterDiameter: 0.325, padHeight: 0.05, padFriction,
+      discMass: 9, discSpecificHeat: 460, discCoolingArea: 0.15, convection: { h0: 15, h1: 10 }, emissivity: 0.55,
+      padThickness: 0.012, padWearRate: 5e-11,
+    },
+    rear: {
+      pistonDiameter: 0.042, pistonsPerSide: 1, discOuterDiameter: 0.328, padHeight: 0.045, padFriction,
+      discMass: 7, discSpecificHeat: 460, discCoolingArea: 0.12, convection: { h0: 15, h1: 8 }, emissivity: 0.55,
+      padThickness: 0.01, padWearRate: 5e-11,
+    },
+    handbrakeMaxTorque: 700,
+  };
+}
+
+/**
+ * Sentetik aerodinamik: C_xA = 0.66 m² (yol yükü modeliyle aynı), ön ve
+ * arkada küçük kaldırma (sokak sedanı), yan kuvvet basınç merkezi kütle
+ * merkezinin biraz önünde. Gerçek veri DEĞİLDİR.
+ */
+export function testAero(L: number): AeroParams {
+  return {
+    elements: [
+      { name: 'gövde', position: new Vec3(0.6 * L, 0, 0.55), dragArea: 0.66, downforceArea: 0, sideForceSlopeArea: 1.6, groundEffect: null },
+      { name: 'ön kaldırma', position: new Vec3(L, 0, 0.3), dragArea: 0, downforceArea: -0.05, sideForceSlopeArea: 0, groundEffect: null },
+      { name: 'arka kaldırma', position: new Vec3(0, 0, 0.3), dragArea: 0, downforceArea: -0.04, sideForceSlopeArea: 0, groundEffect: null },
+    ],
+  };
+}
+
+/** Sentetik ABS ve TCS ayarları (tahmini, tipik büyüklükler). */
+export const TEST_ABS: AbsParams = {
+  sampleRate: 120, slipUpper: 0.15, slipLower: 0.08, wheelDecelThreshold: 60,
+  dumpRate: 300e6, buildRate: 40e6, buildRateFast: 200e6, rebuildFraction: 0.7,
+  referenceDecelLimit: 14, referenceAccelLimit: 3, minSpeed: 2,
+};
+export const TEST_TCS: TcsParams = {
+  sampleRate: 120, targetSlip: 0.1, kp: 3, ki: 10, brakeGain: 30e6, maxBrakePressure: 4e6, minReferenceSpeed: 2,
+};
 
 export const rpm = (n: number): number => (n * 2 * Math.PI) / 60;
 
@@ -99,6 +158,13 @@ export function testTire(overrides: Partial<TireParams> = {}): TireParams {
     lateralCarcassDamping: 2500,
     carcassDampingFadeSpeed: 3,
     rollingResistance: { QSY1: 0.011, QSY3: 0.0015, referenceSpeed: 16.7 },
+    thermal: {
+      heatCapacity: 6000,
+      slipHeatFraction: 0.5,
+      rollingHeatFraction: 1,
+      convection: { h0: 10, h1: 6, area: 0.5 },
+      roadConductance: 20,
+    },
     ...overrides,
   };
 }
@@ -159,6 +225,10 @@ export function testVehicle(overrides: Partial<VehicleParams> = {}): VehiclePara
     engine: testEngine(),
     drivetrain: dt,
     engineAxis: new Vec3(1, 0, 0),
+    brakes: testBrakes(),
+    aero: testAero(L),
+    abs: TEST_ABS,
+    tcs: TEST_TCS,
     ...overrides,
   };
 }

@@ -25,6 +25,7 @@
  * (lastik histerezisi); duran araçta lastik-yay salınımını söndürür ve
  * hızla sıfıra iner.
  */
+import { validateTireThermal, type TireThermalParams } from './tire-thermal.ts';
 import { createTireForces, magicFormula, validateMagicFormula, type MagicFormulaCoefficients, type MagicFormulaScaling, type TireForces } from './magic-formula.ts';
 
 export interface TireParams {
@@ -53,6 +54,8 @@ export interface TireParams {
   readonly carcassDampingFadeSpeed: number;
   /** Yuvarlanma direnci: f = QSY1 + QSY3·|V_x|/V_ref (MF 6.1 M_y'nin sadeleştirilmiş hali). */
   readonly rollingResistance: { readonly QSY1: number; readonly QSY3: number; readonly referenceSpeed: number };
+  /** Isıl model (Aşama 4, tire-thermal.ts). */
+  readonly thermal: TireThermalParams;
 }
 
 export function validateTire(t: TireParams): void {
@@ -68,6 +71,7 @@ export function validateTire(t: TireParams): void {
   for (const [k, v] of [['verticalDamping', t.verticalDamping], ['longitudinalCarcassDamping', t.longitudinalCarcassDamping], ['lateralCarcassDamping', t.lateralCarcassDamping], ['QSY1', t.rollingResistance.QSY1], ['QSY3', t.rollingResistance.QSY3]] as const) {
     if (!(v >= 0)) throw new Error(`Lastik "${t.name}": ${k} ≥ 0 olmalı`);
   }
+  validateTireThermal(t.thermal);
 }
 
 export function pressureDelta(t: TireParams, pressure: number): number {

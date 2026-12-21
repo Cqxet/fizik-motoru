@@ -20,7 +20,7 @@ function scenario(name: string, steering: number, throttle: number, gear: number
     d.engineSpeed = Math.max(d.inputShaftSpeed, 100);
   };
   reset();
-  veh.controls = { throttle, clutch: 0, gear, ignition: true, starter: false, steering };
+  veh.controls = { throttle, clutch: 0, gear, ignition: true, starter: false, steering, brake: 0, handbrake: 0 };
   let n = 0;
   return {
     name,

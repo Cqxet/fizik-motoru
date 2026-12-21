@@ -95,7 +95,7 @@ function createSim(): Sim {
   // adımından ÖNCE, çözücü istatistiği SONRA.
   world.addForceGenerator((w) => {
     veh.controls = {
-      throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0,
+      throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, brake: 0, handbrake: 0,
       ...scenario.control({ veh, t: w.time - t0, dt: w.dt, keys, selectedGear }),
     };
   });
@@ -107,7 +107,7 @@ function createSim(): Sim {
   // Telemetri fizik adımına bağlı, 120 Hz: kısa olaylar (tümsek ~70 ms) kare hızından bağımsız yakalanır.
   world.addForceGenerator((w) => { if (w.stepCount % 2 === 0) record(2 * w.dt); });
   veh.placeOnGround(0, 0, 0);
-  veh.controls = { throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0 };
+  veh.controls = { throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, brake: 0, handbrake: 0 };
   if (scenario.id === 'free') selectedGear = 0;
   scenario.setup(veh);
   const visual = new VehicleVisual(veh);
