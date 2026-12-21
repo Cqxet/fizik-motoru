@@ -1,6 +1,6 @@
 # Mimari
 
-Durum: **Aşama 9** (2026-12-21). Bu belge her aşamada güncellenir.
+Durum: **Aşama 10** (2026-12-21). Bu belge her aşamada güncellenir.
 
 ## 1. Paketler
 
@@ -12,11 +12,12 @@ Monorepo, npm workspaces ile yönetilir. Paketler derleme adımı olmadan doğru
 | `@ccs/units` | Veri girişi ve arayüz için birim dönüşümleri | Aşama 0: tamamlandı ve test edildi |
 | `@ccs/vehicle-data` | Araç/parça verileri, şemalar, veri kaynağı takibi | Aşama 0: kaynak (provenance) şeması. Aşama 5: parça şeması (`schemas/part.ts`), BMW E46 M3 AB coupe manuel verisi (`vehicles/e46-m3-eu/`: kaynaklar, ölçülmüş değerler, tahmini değerler, fizik modeli). Aşama 8: ayar olanakları şeması (`schemas/adjustability.ts`), E46 parça kataloğu (`parts/e46-m3-catalog.ts`, 21 genel parça, hepsi tahmini) |
 | `@ccs/physics-tests` | Paketler arası testler: mimari kuralları, ileride entegre fizik senaryoları | Mimari testleri, paketler arası sabit tutarlılığı |
-| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Aşama 7: araç seçimi (E46 M3 / sentetik), klavye sürüş girdisi modülü (`input/driver-input.ts`), test pisti (`scenes/test-track.ts`), telemetri CSV indirme. Aşama 8: garaj mantığı (`garage/`: bütçe, envanter, tak/sök, sürümlü JSON kayıt, disiplin ölçütleri) ve `garage.html` |
+| `@ccs/game-client` | Three.js / WebGL2 istemcisi | Aşama 1: rijit cisim doğrulama sahnesi (Dzhanibekov), koordinat eşlemesi, ortam bilgisi. Aşama 2: `dyno.html` motor dinamometresi ve hızlanma sayfası. Aşama 3: `vehicle.html` araç dinamiği sahnesi (senaryolar, canlı telemetri). Aşama 7: araç seçimi (E46 M3 / sentetik), klavye sürüş girdisi modülü (`input/driver-input.ts`), test pisti (`scenes/test-track.ts`), telemetri CSV indirme. Aşama 8: garaj mantığı (`garage/`: bütçe, envanter, tak/sök, sürümlü JSON kayıt, disiplin ölçütleri) ve `garage.html`. Aşama 10: garajda canlı 3B görünüm (`garage/static-pose.ts` fizikten statik duruş, `garage/visual-state.ts` parça/ayar → görünür durum ve göstergeler, `garage/garage-view.ts` three.js çizimi, `public/models/generic-coupe.glb`) |
 | `@ccs/benchmark` (`tools/benchmark`) | Grafikten bağımsız performans ölçümü | NaN denetimi, rijit cisim, motor ve aktarma organı, bütün araç adımı ölçümleri |
 | `@ccs/dyno` (`tools/dyno`) | Motor dinamometresi, kaymasız hızlanma düzeneği, sentetik test verisi, test pisti | Aşama 2: `npm run dyno`. Aşama 3: sentetik lastik ve araç. Aşama 6: `proving-ground.ts` (programlanmış sürücüyle hızlanma, ara hızlanma, fren, en yüksek hız, skidpad). Aşama 8: mesafe işaretleri (402 m), skidpad aks kayma açıları |
 | `@ccs/tuning-system` | Modifiye sistemi ve ayar profilleri | Aşama 5: `buildVehicle` (temel araç + parçalar → VehicleParams, dinamik kütle, sürüş yüksekliği, parça etkileri), `checkCompatibility`. Aşama 8: ayar olanaklarının birleştirilmesi, `applySetup`/`validateSetup`/`currentSetup`, disiplin hazır ayarları |
 | `@ccs/telemetry` | Telemetri kaydı ve akışı | Aşama 6: `TelemetryRecorder` (fizik adımından bağımsız sabit frekanslı kanallar, istatistik, eşik geçişi, CSV), standart araç kanalları |
+| `tools/car-model` (npm paketi değil) | Garaj modelinin üreticisi | Aşama 10: `generate_coupe.py` (Blender `bpy` modülüyle genel coupe gövdesi ve değiştirilebilir parçalar, GLB çıktısı) |
 | `tools/telemetry-viewer`, `tools/vehicle-validator` | Araçlar | Henüz oluşturulmadı (Aşama 5, 6) |
 
 Boş klasör veya iskelet dosya bilerek oluşturulmadı. Bir paket, ilk gerçek ve test edilmiş içeriğiyle birlikte eklenecek. Böylece yapılmamış bir iş yapılmış gibi görünmez.
@@ -167,6 +168,13 @@ Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 - Lastik ısıl modeli tek düğümlü (varsayılan) veya üç düğümlüdür (`thermal.layered`); üç düğümlüde etkin şişirme basıncı iç hava sıcaklığından hesaplanır ve Magic Formula'ya girer.
 - Node-beam deformasyonu R5 kararı gereği araç dinamiğinden ayrı bir katmandır (`softbody/`): kendi alt adımlı entegratörü ve enerji muhasebesi vardır, araç gövdesine henüz bağlı değildir. Açık entegrasyon 180 düğümde bile 240 Hz bütçesini aşıyor (Aşama 9 raporu); gerçek zamanlı kullanım için örtük entegrasyon, kaba kafes veya Worker/WASM kararı açıktır.
 
+### ADR-024 — Garajın 3B görünümü fizik duruşunu gösterir; model betikle üretilir
+- Görünüm hiçbir duruşu kendisi hesaplamaz. Kurulumun çözülmüş parametreleriyle araç düz zemine konur, el freni çekili oturtulur ve boşta 3 m/s yuvarlanır (`static-pose.ts`, test pistinin `startSession`/`setRolling` işlevleri). Gövde yüksekliği, yunuslama, yalpa, göbek konumları, tekerlek ekseni (kamber, toe), köşe yükleri ve kütle merkezi bu fizik durumundan okunur. Yuvarlanma, duran lastikte toe ve kamberin kilitlediği yanal kuvvetleri boşaltır.
+- Geometrisi olmayan her değer (diferansiyel, son çevrim, yay, amortisör tıkı, viraj demiri deliği, lastik basıncı, aero yükü) çözülmüş fizik parametrelerinden okunan bir göstergedir; ayrı bir "gösterim değeri" tutulmaz. Önce/sonra karşılaştırması gösterge kimlikleri üzerinden yapılır.
+- Görünür parçalar parça kimliğinden değil, takılı parçanın yuvasından ve etkisinden seçilir (ör. `rear-wing` yuvası, `wheel` ve `tireCompound` etkileri); yeni bir katalog parçası aynı yuvayı kullanıyorsa görünüm değişmeden çalışır.
+- Gövde modeli depoda, `tools/car-model/generate_coupe.py` ile betikten üretilir. Neden: araştırılan hazır E46 modelleri ya oyunlardan çıkarılmış (yeniden dağıtılamaz), ya ücretli, ya da lisansı belirsizdi; değiştirmeye ve yeniden dağıtmaya açıkça izin veren (CC0/CC-BY) bir E46 modeli bulunamadı. Betikle üretilen model genel bir coupe'tur (E46'nın BMW ölçülerinde, kopyası değil), deponun kendi çıktısıdır ve her zaman yeniden üretilebilir.
+- Model fizik referans çerçevesinde üretilir (orijin arka aks altında zeminde, tasarım sürüş yüksekliğinde). glTF'nin +Y yukarı dönüşümü ADR-008 eşlemesiyle aynı olduğu için gövde düğümleri dönüşümsüz kullanılır. Tekerlek parçaları birim boyuttadır ve fizik parametresinden (yarıçap) ve BMW verisinden (ETRTO genişliği, jant çapı) ölçeklenir. Düğüm adları `garage/model-contract.ts`'te sözleşmedir ve test edilir.
+
 ### Açık kararlar (henüz verilmedi)
 - **Fizik Web Worker'da mı çalışacak?** Araç adımı tek iş parçacığında bütçenin ≈ %4'ü; node-beam katmanı ve garajdaki ölçümler (birkaç saniye) Worker gerektirebilir.
 - **Node-beam gerçek zamanlı nasıl olacak?** Örtük entegrasyon, kaba kafes (≈ 50–100 düğüm) veya WebAssembly. Aşama 9'da ölçüldü, karar verilmedi.
@@ -177,7 +185,7 @@ Denklemler: [brakes-aero.md](../physics/brakes-aero.md).
 
 Aşama 0–9 ana gereksinim belgesindeki (`MASTER_PROMPT.md`) plandır. Sonrası kullanıcının isteğiyle eklendi:
 
-- **Aşama 10 — Garajda canlı 3B görünüm:** garaj sayfasında parça ve ayar değişikliklerini anında gösteren 3B araç. Görünüm fizik modelinin hesapladığı duruşu (sürüş yüksekliği, kamber) gösterir; jant, lastik, kanat, splitter, roll cage ve koltuk ayrı düğümlerdir. Gövde: açık lisanslı (CC0/CC-BY) GLB ya da Blender'da betikle üretilmiş model. Ayrıntı: Aşama 9 raporu, "Aşama 10 hedefleri".
+- **Aşama 10 — Garajda canlı 3B görünüm (tamamlandı):** garaj sayfasında parça ve ayar değişikliklerini anında gösteren 3B araç; duruş fizikten, gövde Blender betiğiyle üretilmiş genel coupe. Bkz. ADR-024 ve [Aşama 10 raporu](../test-reports/phase-10.md).
 
 ## 5. Komutlar
 

@@ -4,10 +4,11 @@
  * testler aynı işlevleri kullanır.
  */
 import { toBar, toDeg, toMm } from '@ccs/units';
-import { E46_M3_CATALOG, e46M3EuModel } from '@ccs/vehicle-data';
+import { E46_M3_CATALOG, E46_M3_EU_SPECS, e46M3EuModel } from '@ccs/vehicle-data';
 import type { BaseVehicle, BuildResult, SetupProfile } from '@ccs/tuning-system';
 import { makeContext, newGarage, type GarageContext, type GarageState } from './garage.ts';
 import { parseGarage, serializeGarage } from './persistence.ts';
+import type { WheelSpec } from './visual-state.ts';
 
 export const GARAGE_STORAGE_KEY = 'ccs.garage.v1';
 
@@ -108,4 +109,12 @@ export function setupControls(build: BuildResult): SetupControl[] {
     if (adj.tirePressure) ranged(axle, 'tirePressure', 'lastik basıncı', adj.tirePressure, (v) => `${toBar(v).toFixed(2)} bar`);
   }
   return out;
+}
+
+// ------------------------------------------------------- 3B görünüm
+
+/** E46 M3 seri jant ve lastik ölçüleri (BMW verisi, specs.ts): 3B görünümün lastik genişliği ve jant çapı. */
+export function defaultWheelSpec(): WheelSpec {
+  const w = E46_M3_EU_SPECS.wheels;
+  return { tireSize: { front: w.tireFront.value, rear: w.tireRear.value }, rimDiameter: w.rimDiameter.value };
 }

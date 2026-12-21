@@ -2,7 +2,7 @@
 
 Kendi fizik motoruyla çalışan, gerçek araç verilerine dayalı araç dinamiği, modifiye ve sürüş simülasyonu. TypeScript, Three.js ve WebGL2 ile geliştiriliyor. Hazır fizik motoru kullanılmıyor.
 
-**Durum:** Aşama 9 (ileri simülasyon) tamamlandı: ESC (FMVSS 126 sinüs + bekleme ölçütleriyle doğrulandı), hız sınırlayıcı, motor su/yağ ısısı ve mekanik hasar, üç düğümlü lastik ısısı ve basınç, node-beam deformasyon katmanı (araca henüz bağlı değil). Sıradaki: Aşama 10, garajda canlı 3B görünüm. Bkz. [Aşama 9 raporu](docs/test-reports/phase-9.md).
+**Durum:** Aşama 10 (garajda canlı 3B görünüm) tamamlandı: parça takınca, sökünce ya da ayar kaydırıcısını oynatınca 3B araç anında değişiyor; duruş (sürüş yüksekliği, yunuslama, kamber, toe, köşe yükleri, kütle merkezi) fizik modelinden hesaplanıyor, geometrisi olmayan değerler canlı göstergelerde, önceki duruşla karşılaştırmalı. Gövde Blender betiğiyle üretilmiş genel bir coupe. Bkz. [Aşama 10 raporu](docs/test-reports/phase-10.md). Önceki: [Aşama 9 raporu](docs/test-reports/phase-9.md) (ESC, hız sınırlayıcı, motor ve lastik ısısı, node-beam).
 
 ## Başlangıç
 

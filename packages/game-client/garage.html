@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Custom Car Simulator — Aşama 8: Garaj</title>
+    <title>Custom Car Simulator — Garaj</title>
     <link rel="stylesheet" href="/src/styles/viz.css" />
     <style>
       main { max-width: 1400px; }
@@ -22,11 +22,32 @@
       ul.compact { margin: 4px 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
       .tiles { grid-template-columns: repeat(4, 1fr); gap: 8px; }
       .tile .value { font-size: 18px; }
+      .live { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 16px; align-items: start; margin: 12px 0; }
+      @media (max-width: 1000px) { .live { grid-template-columns: 1fr; } }
+      #view { position: relative; height: 480px; border: 1px solid #262a2f; border-radius: 6px; overflow: hidden; background: radial-gradient(ellipse at 50% 35%, #2c3238, #16191c); }
+      #view canvas { display: block; width: 100%; height: 100%; }
+      #view .tag { position: absolute; transform: translate(-50%, -100%); font-size: 11px; padding: 1px 5px; border-radius: 3px; background: rgba(15,17,19,.8); color: #d9dde2; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      #view .tag.com { color: #f2c230; transform: translate(10px, -50%); }
+      #view .bar { position: absolute; left: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+      #view .bar button { font-size: 12px; }
+      #view .opts { position: absolute; left: 8px; bottom: 8px; font-size: 12px; color: #c4c9cf; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      #view .status3d { position: absolute; right: 8px; top: 8px; font-size: 12px; color: #9aa3ad; text-align: right; }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 3px 0 6px; vertical-align: -1px; }
+      #indicators { font-size: 12.5px; }
+      #indicators { table-layout: fixed; }
+      #indicators td { padding: 2px 6px; text-align: left; }
+      #indicators td.num { text-align: right; white-space: nowrap; }
+      #indicators td:nth-child(1) { width: 46%; }
+      #indicators td:nth-child(3) { width: 22%; }
+      #indicators td.wrap { white-space: normal; }
+      #indicators .grp { color: var(--text-secondary); text-transform: uppercase; font-size: 11px; letter-spacing: .04em; padding-top: 8px; }
+      #indicators tr.changed td { background: rgba(51,140,237,.14); }
+      #indicators .delta { color: #8fc1f5; }
     </style>
   </head>
   <body class="viz-root">
     <main>
-      <h1>Aşama 8 — Garaj, ayar profilleri ve sürüş disiplinleri</h1>
+      <h1>Garaj — canlı 3B görünüm, parçalar, ayar profilleri ve sürüş disiplinleri</h1>
       <p class="note">
         Parçalar fizik çekirdeğine gerçek bileşen olarak girer: kütle, kütle merkezi ve atalet her değişiklikte yeniden hesaplanır; yay, amortisör, viraj demiri, jant, lastik hamuru, diferansiyel, son çevrim ve aero elemanları modellenmiştir.
         <b class="warn">Katalogdaki parçalar geneldir, gerçek ürün değildir; bütün değerleri ve fiyatları tahminidir.</b>
@@ -48,6 +69,34 @@
       <div id="messages"></div>
 
       <div class="tiles" id="tiles"></div>
+
+      <div class="live">
+        <section>
+          <div id="view">
+            <div class="bar">
+              <button data-cam="threeQuarter">3/4</button><button data-cam="side">Yan</button><button data-cam="front">Ön</button><button data-cam="rear">Arka</button><button data-cam="top">Üst</button>
+            </div>
+            <div class="status3d" id="status3d">Model yükleniyor…</div>
+            <div class="opts">
+              <label><input type="checkbox" id="opt-ghost" checked /> Önceki duruş (mavi kabuk)</label>
+              <label><input type="checkbox" id="opt-loads" checked /> Köşe yükleri (1 m = 10 kN)</label>
+              <label><input type="checkbox" id="opt-xray" /> Saydam gövde</label>
+              <span class="legend">Hamur halkası:<i style="background:#f2c230"></i>spor<i style="background:#dc3c3d"></i>yarı slick<i style="background:#3fae6a"></i>drift<span class="sub"> (seri lastikte halka yok)</span></span>
+            </div>
+            <div class="tag" id="tag-0"></div><div class="tag" id="tag-1"></div><div class="tag" id="tag-2"></div><div class="tag" id="tag-3"></div>
+            <div class="tag com" id="tag-com"></div>
+          </div>
+          <p class="note">
+            Duruş fizik modelinden gelir: kurulum düz zemine konur, oturtulur ve 3 m/s yuvarlanır; gövde yüksekliği, yunuslama, kamber, toe ve köşe yükleri o andaki fizik durumudur.
+            Sarı nokta toplam kütle merkezidir. Gövde genel bir coupe modelidir (Blender betiğiyle üretildi; E46'nın oranlarında, kopyası değil).
+            Parça takınca, sökünce ya da ayar kaydırıcısını oynatınca anında güncellenir.
+          </p>
+        </section>
+        <section>
+          <h2>Canlı değerler <span class="sub" id="compare-note"></span></h2>
+          <table id="indicators"></table>
+        </section>
+      </div>
 
       <div class="cols">
         <section>

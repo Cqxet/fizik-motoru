@@ -1,5 +1,5 @@
 /**
- * Aşama 8 garaj sayfası. Bütün kurallar garage/*.ts ve tuning-system'dedir;
+ * Garaj sayfası (Aşama 8; Aşama 10'da canlı 3B görünüm). Bütün kurallar garage/*.ts ve tuning-system'dedir;
  * bu dosya yalnızca durumu gösterir ve düğmeleri o işlevlere bağlar.
  * Her değişiklikten sonra garaj localStorage'a yazılır.
  */
@@ -38,6 +38,11 @@ import {
 import { defaultGarageContext, loadGarage, saveGarage, setupControls } from './garage/context.ts';
 import { compareResults, evaluateDiscipline, type DisciplineResult } from './garage/disciplines.ts';
 import { SaveFormatError, parseGarage, serializeGarage } from './garage/persistence.ts';
+import { defaultWheelSpec } from './garage/context.ts';
+import { computeStaticPose, type StaticPose } from './garage/static-pose.ts';
+import { compareIndicators, indicators, visualState, type Indicator } from './garage/visual-state.ts';
+import { GarageView, type CameraPreset } from './garage/garage-view.ts';
+import { MODEL_URL_PATH } from './garage/model-contract.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -154,6 +159,7 @@ function renderControls(): void {
       const base = draft ?? b.setup;
       draft = { ...base, [c.axle]: { ...base[c.axle], [c.key]: val } };
       $('save-setup').hidden = false;
+      scheduleLive(60);
     });
     host.append(row);
   }
@@ -181,6 +187,79 @@ function renderMetrics(): void {
     }).join('');
 }
 
+// ---------------------------------------------------------- canlı 3B görünüm
+
+const wheelSpec = defaultWheelSpec();
+const view = new GarageView($('view'), {
+  loads: [$('tag-0'), $('tag-1'), $('tag-2'), $('tag-3')],
+  com: $('tag-com'),
+});
+interface Shown { readonly key: string; readonly pose: StaticPose; readonly indicators: readonly Indicator[] }
+let shown: Shown | null = null;
+let before: Shown | null = null;
+const poseCache = new Map<string, StaticPose>();
+let liveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Gösterilen kurulumun (taslak ayar dahil) duruşunu fizikten hesaplar ve görünümü günceller. */
+function refreshLive(): void {
+  liveTimer = null;
+  const saved = active();
+  const setup = draft ?? saved.setup;
+  const key = JSON.stringify([saved.baseVehicleId, saved.parts, setup.front, setup.rear]);
+  if (shown && shown.key === key) return;
+  let resolved;
+  try { resolved = resolveBuild({ ...saved, setup }, ctx); } catch (e) { $('status3d').textContent = `Görünüm güncellenemedi: ${(e as Error).message}`; return; }
+  const t0 = performance.now();
+  let pose = poseCache.get(key);
+  if (!pose) {
+    pose = computeStaticPose(resolved.params);
+    poseCache.set(key, pose);
+    if (poseCache.size > 64) poseCache.delete(poseCache.keys().next().value!);
+  }
+  const parts = saved.parts.map((id) => ctx.catalog.get(id)!);
+  const visual = visualState(resolved.params, parts, wheelSpec);
+  const ind = indicators(resolved.build, resolved.params, setup, visual, pose);
+  if (shown) before = shown;
+  shown = { key, pose, indicators: ind };
+  view.update(visual, pose, before?.pose ?? null);
+  $('status3d').textContent = `Fizik duruşu ${(performance.now() - t0).toFixed(0)} ms${draft ? ' · kaydedilmemiş ayar' : ''}`;
+  renderIndicators();
+}
+
+function scheduleLive(delayMs = 0): void {
+  if (liveTimer !== null) clearTimeout(liveTimer);
+  liveTimer = setTimeout(refreshLive, delayMs);
+}
+
+const GROUP_NAMES: Record<Indicator['group'], string> = { 'duruş': 'Duruş (fizikten ölçülen)', 'süspansiyon': 'Süspansiyon', lastik: 'Jant ve lastik', aktarma: 'Aktarma', aero: 'Aerodinamik' };
+
+function renderIndicators(): void {
+  if (!shown) return;
+  const cmp = before ? compareIndicators(before.indicators, shown.indicators) : null;
+  $('compare-note').textContent = before ? '— mavi: son değişiklikte değişenler (fark son sütunda)' : '';
+  let html = '';
+  let group = '';
+  const order = Object.keys(GROUP_NAMES);
+  const sorted = [...shown.indicators].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  for (const i of sorted) {
+    if (i.group !== group) { group = i.group; html += `<tr><td colspan="3" class="grp">${GROUP_NAMES[i.group]}</td></tr>`; }
+    const c = cmp?.get(i.id);
+    const delta = c?.changed ? (c.delta !== null ? `${c.delta >= 0 ? '+' : ''}${c.delta.toFixed(i.decimals)} ${esc(i.unit)}` : 'değişti') : '';
+    html += `<tr class="${c?.changed ? 'changed' : ''}"><td>${esc(i.label)}</td><td class="num${i.text.length > 22 ? ' wrap' : ''}">${esc(i.text)}</td><td class="num delta">${delta}</td></tr>`;
+  }
+  $('indicators').innerHTML = html;
+}
+
+for (const b of document.querySelectorAll<HTMLButtonElement>('#view [data-cam]')) {
+  b.addEventListener('click', () => view.setCamera(b.dataset['cam'] as CameraPreset));
+}
+$<HTMLInputElement>('opt-ghost').addEventListener('change', (ev) => { view.showGhost = (ev.target as HTMLInputElement).checked; view.redraw(); });
+$<HTMLInputElement>('opt-loads').addEventListener('change', (ev) => { view.showLoads = (ev.target as HTMLInputElement).checked; view.redraw(); });
+$<HTMLInputElement>('opt-xray').addEventListener('change', (ev) => view.setXray((ev.target as HTMLInputElement).checked));
+// Model yüklenmeden gelen güncelleme görünümde bekletilir ve yüklenince çizilir.
+view.load(`${import.meta.env.BASE_URL}${MODEL_URL_PATH}`)
+  .catch((e: Error) => { $('status3d').textContent = `Model yüklenemedi: ${e.message}`; console.error(e); });
+
 function render(): void {
   renderHeader();
   renderTiles();
@@ -188,6 +267,7 @@ function render(): void {
   renderInstalled();
   renderControls();
   renderMetrics();
+  scheduleLive();
 }
 
 // ---------------------------------------------------------- olaylar
@@ -279,6 +359,7 @@ $('apply-preset').addEventListener('click', () => attempt(() => {
   draft = p.setup;
   rationale = p.rationale;
   renderControls();
+  scheduleLive();
   $('save-setup').hidden = false;
   say('Hazır ayar kaydırıcılara yüklendi; "Ayarı kaydet" ile kurulumda saklanır.');
 }));
@@ -287,6 +368,7 @@ $('stock-setup').addEventListener('click', () => attempt(() => {
   draft = currentSetup(build, 'Kurulum değerleri');
   rationale = [];
   renderControls();
+  scheduleLive();
   $('save-setup').hidden = false;
 }));
 
