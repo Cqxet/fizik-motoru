@@ -47,17 +47,26 @@ Ana gereksinim belgesinde Aşama 9'dan sonrası yok; bu aşama kullanıcının i
 6. **Aşama 9'dan kalan düzeltme:** `vehicle-page.ts`'deki sıcaklık ve basınç gösterimleri `@ccs/units` dönüşümlerine geçirildi (kural: birim dönüşümü yalnızca bu paketle).
 7. **Dokümantasyon:** ADR-024, mimari tablo, yol haritası, README, model kaynağı, bu rapor.
 
+## Ek: sürüş sayfasında aynı model
+
+Kullanıcı, süspansiyon ve sürüş sayfasında (`vehicle.html`) modeli göremediğini bildirdi; o sayfa Aşama 3'ün kutu gövdesini kullanıyordu. Düzeltme:
+- model kurulumu ortak bir düzeneğe taşındı (`scenes/car-rig.ts`); garaj görünümü ve sürüş sahnesi aynı düzeneği kullanıyor;
+- sürüş sahnesinde gövde fizikten interpolasyonla, tekerlekler göbek konumu, ekseni (direksiyon, kamber, toe) ve dönüş açısıyla canlı çiziliyor; "Garajdaki etkin kurulum" seçilince takılı parçalar görünüyor;
+- "Saydam gövde" seçeneği orada da var; model yüklenemezse kutu gövde kalıyor;
+- aynı denetimde bulunan bir hata: ilk karede rAF zaman damgası `performance.now()`'dan önce olabildiği için kare süresi negatif çıkıyor ve fizik "negatif süre" hatasıyla duruyordu (`vehicle.html` ve `index.html`). Süre sıfırın altına inmeyecek biçimde kırpıldı;
+- 3 yeni test (`car-rig.test.ts`): gerçek GLB Node'da ayrıştırılıp parça görünürlüğü, sol ve sağ tekerleğin dış yüzünün fizik eksenine dönmesi (yansıtma dahil) ve dönüş yönü denetleniyor.
+
 ## Oluşturulan dosyalar
 
 - `tools/car-model/generate_coupe.py`
 - `packages/game-client/public/models/{generic-coupe.glb,README.md}`
 - `packages/game-client/src/garage/{static-pose,visual-state,garage-view,model-contract}.ts`
-- `packages/game-client/test/garage-3d.test.ts`
+- `packages/game-client/test/{garage-3d,car-rig}.test.ts`, `src/scenes/car-rig.ts`
 - `docs/test-reports/phase-10.md`
 
 ## Değiştirilen dosyalar
 
-- `packages/game-client/garage.html`, `src/garage-page.ts`, `src/garage/context.ts` (`defaultWheelSpec`), `src/vehicle-page.ts`
+- `packages/game-client/garage.html`, `src/garage-page.ts`, `src/garage/context.ts` (`defaultWheelSpec`), `src/vehicle-page.ts`, `vehicle.html`, `src/scenes/vehicle-scene.ts`, `src/main.ts`
 - `docs/architecture/README.md`, `README.md`
 
 ## Uygulanan denklemler
@@ -71,7 +80,7 @@ Ana gereksinim belgesinde Aşama 9'dan sonrası yok; bu aşama kullanıcının i
 
 ## Testler ve sonuçlar
 
-`npm run check`: typecheck, test ve build başarılı. **41 test dosyası, 381 test, hepsi geçti.** Aşama 9'a göre 14 yeni test (`game-client/test/garage-3d.test.ts`).
+`npm run check`: typecheck, test ve build başarılı. **42 test dosyası, 384 test, hepsi geçti.** Aşama 9'a göre 17 yeni test (`game-client/test/garage-3d.test.ts`, `car-rig.test.ts`).
 
 | Test | Neyi doğruluyor |
 |---|---|

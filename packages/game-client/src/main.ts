@@ -153,7 +153,8 @@ let stepCountAcc = 0;
 let frameCounter = 0;
 
 renderer.setAnimationLoop((now) => {
-  const frameMs = Math.min(now - last, 250); // sekme arka planda kaldıysa büyük sıçramayı sınırla
+  // rAF zaman damgası karenin başlangıcıdır; ilk karede performance.now() ölçümünden önce olabilir (negatif süre).
+  const frameMs = Math.max(0, Math.min(now - last, 250)); // sekme arka planda kaldıysa büyük sıçramayı sınırla
   last = now;
   frameAvg += (frameMs - frameAvg) * 0.05;
 

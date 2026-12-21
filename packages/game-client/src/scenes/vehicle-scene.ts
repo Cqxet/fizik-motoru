@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { Quat, SURFACES, Vec3, createGroundSample, travelAxis, type Ground, type Vehicle, type World } from '@ccs/physics-core';
 import { physicsToThreePosition, physicsToThreeQuaternion } from '../rendering/coords.ts';
 import type { TerrainExtent } from './vehicle-scenarios.ts';
+import { CarRig, type CarModelAsset } from './car-rig.ts';
+import type { VisualState } from '../garage/visual-state.ts';
 
 const TIRE_WIDTH = 0.225;
 /** Ok ölçeği: 1 m = 4 kN. */
@@ -104,9 +106,15 @@ function bodyMesh(): THREE.Group {
   return g;
 }
 
+/**
+ * Araç görseli. Model verilirse (Aşama 10) betikle üretilen gövde ve
+ * tekerlekler (CarRig) kullanılır; verilmezse Aşama 3'ün kutu gövdesi ve
+ * silindir tekerlekleri. İki durumda da poz yalnızca fizik durumundan okunur.
+ */
 export class VehicleVisual {
   readonly group = new THREE.Group();
   readonly body: THREE.Group;
+  private readonly rig: CarRig | null;
   private readonly wheels: THREE.Group[] = [];
   private readonly spin = [0, 0, 0, 0];
   private readonly forceArrows: THREE.ArrowHelper[] = [];
@@ -114,19 +122,24 @@ export class VehicleVisual {
   private readonly pos = new Vec3();
   private readonly quat = new Quat();
   private readonly v = new Vec3();
+  private readonly hub = new Vec3();
   private readonly s = new Vec3();
   private readonly tv = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly qa = new THREE.Quaternion();
   private readonly qs = new THREE.Quaternion();
 
-  constructor(veh: Vehicle) {
-    this.body = bodyMesh();
+  constructor(veh: Vehicle, model: { asset: CarModelAsset; visual: VisualState } | null = null) {
+    this.rig = model ? new CarRig(model.asset) : null;
+    if (this.rig) this.rig.applyVisual(model!.visual);
+    this.body = this.rig ? this.rig.group : bodyMesh();
     this.group.add(this.body);
     veh.params.tires.forEach((t) => {
-      const w = wheelMesh(t.mf.UNLOADED_RADIUS);
-      this.wheels.push(w);
-      this.body.add(w);
+      if (!this.rig) {
+        const w = wheelMesh(t.mf.UNLOADED_RADIUS);
+        this.wheels.push(w);
+        this.body.add(w);
+      }
       const fa = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.1, 0xe76624, 0.12, 0.07);
       const la = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.1, 0xd9dde2, 0.12, 0.07);
       this.forceArrows.push(fa);
@@ -150,19 +163,26 @@ export class VehicleVisual {
     const b = veh.body;
     const wheelSpeeds = veh.powertrain.drivetrain.wheelSpeeds;
     veh.params.corners.forEach((c, i) => {
-      const w = this.wheels[i]!;
       const cs = veh.corners[i]!;
+      this.spin[i] = (this.spin[i]! + wheelSpeeds[i]! * simDt) % (2 * Math.PI);
       // Yerel konum: h₀ + q·s (referans çerçevesi)
       travelAxis(c.geometry, this.s);
-      this.v.copy(c.geometry.hubPosition).addScaled(this.s, cs.q);
-      physicsToThreePosition(this.v, w.position);
-      // Yerel eksen: gövdeye göre tekerlek ekseni; silindirin y ekseni ona hizalanır.
+      this.hub.copy(c.geometry.hubPosition).addScaled(this.s, cs.q);
+      // Yerel eksen: gövdeye göre tekerlek ekseni (direksiyon, kamber, toe dahil).
       b.vectorToBody(cs.axle, this.v);
-      physicsToThreePosition(this.v, this.tv);
-      this.qa.setFromUnitVectors(this.up, this.tv.normalize());
-      this.spin[i] = (this.spin[i]! + wheelSpeeds[i]! * simDt) % (2 * Math.PI);
-      this.qs.setFromAxisAngle(this.up, this.spin[i]!);
-      w.quaternion.copy(this.qa).multiply(this.qs);
+      if (this.rig) {
+        const side = Math.sign(c.geometry.hubPosition.y) || 1;
+        if (this.v.y * side < 0) this.v.scale(-1);
+        this.rig.setWheel(i, this.hub, this.v, this.spin[i]!);
+      } else {
+        const w = this.wheels[i]!;
+        physicsToThreePosition(this.hub, w.position);
+        // Silindirin y ekseni tekerlek eksenine hizalanır.
+        physicsToThreePosition(this.v, this.tv);
+        this.qa.setFromUnitVectors(this.up, this.tv.normalize());
+        this.qs.setFromAxisAngle(this.up, this.spin[i]!);
+        w.quaternion.copy(this.qa).multiply(this.qs);
+      }
 
       // Kuvvet okları (dünya, temas noktasında; son adımın değerleri).
       const fa = this.forceArrows[i]!, la = this.loadArrows[i]!;
@@ -187,7 +207,18 @@ export class VehicleVisual {
     });
   }
 
+  /** Saydam gövde (yalnızca modelle). */
+  setXray(on: boolean): void {
+    this.rig?.setXray(on, 0.3);
+  }
+
   dispose(): void {
+    if (this.rig) {
+      // Model geometrileri önbellekte paylaşılır; yalnızca düzeneğin kendi malzemeleri ve oklar bırakılır.
+      this.rig.dispose();
+      for (const a of [...this.forceArrows, ...this.loadArrows]) a.dispose();
+      return;
+    }
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
         o.geometry.dispose();

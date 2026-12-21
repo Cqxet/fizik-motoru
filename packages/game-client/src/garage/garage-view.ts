@@ -11,19 +11,13 @@
  * görünürlüğü ve ölçüler visual-state.ts'den gelir. Burada yalnızca çizilir.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { toMm } from '@ccs/units';
-import type { CompoundId } from '@ccs/vehicle-data';
 import { physicsToThreePosition, physicsToThreeQuaternion } from '../rendering/coords.ts';
-import { BODY_NODES, PART_NODES, REQUIRED_NODES, UNIT_RIM_RADIUS, WHEEL_NODES } from './model-contract.ts';
+import { CarRig, loadCarModel } from '../scenes/car-rig.ts';
 import type { StaticPose } from './static-pose.ts';
 import type { VisualState } from './visual-state.ts';
 
-/** Hamur işareti: lastik yanağındaki renkli halka (seri lastikte yok). Lejant sayfada. */
-export const COMPOUND_COLORS: Record<CompoundId, number> = {
-  street: 0xd9dde2, sport: 0xf2c230, semiSlick: 0xdc3c3d, slick: 0xb34bd6, drift: 0x3fae6a, rally: 0x338ced,
-};
 /** Yük çubuğu ölçeği: 1 m = 10 kN. */
 const LOAD_SCALE = 1 / 10000;
 
@@ -33,19 +27,6 @@ export interface ViewLabels {
   readonly com: HTMLElement;
 }
 
-interface Corner {
-  readonly group: THREE.Group;
-  readonly assembly: THREE.Group;
-  readonly tire: THREE.Object3D;
-  readonly rimStock: THREE.Object3D;
-  readonly rimForged: THREE.Object3D;
-  readonly disc: THREE.Object3D;
-  readonly caliper: THREE.Object3D;
-  readonly stripe: THREE.Mesh;
-  readonly bar: THREE.Mesh;
-  readonly side: 1 | -1;
-}
-
 export type CameraPreset = 'threeQuarter' | 'side' | 'front' | 'rear' | 'top';
 
 export class GarageView {
@@ -53,12 +34,11 @@ export class GarageView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
   readonly controls: OrbitControls;
-  private readonly body = new THREE.Group();
+  private rig: CarRig | null = null;
+  private readonly bars: THREE.Mesh[] = [];
   private readonly ghost = new THREE.Group();
   private readonly comMarker: THREE.Mesh;
   private readonly comLine: THREE.Line;
-  private readonly parts = new Map<string, THREE.Object3D>();
-  private corners: Corner[] = [];
   private ready = false;
   private pending: { visual: VisualState; pose: StaticPose; previous: StaticPose | null } | null = null;
   private lastPose: StaticPose | null = null;
@@ -66,7 +46,6 @@ export class GarageView {
   private readonly tmp = new THREE.Vector3();
   private readonly host: HTMLElement;
   private readonly labels: ViewLabels;
-  private readonly shellMaterials: THREE.MeshStandardMaterial[] = [];
   showGhost = true;
   showLoads = true;
 
@@ -95,10 +74,9 @@ export class GarageView {
     grid.position.y = 0.0005;
     this.scene.add(grid);
 
-    this.scene.add(this.body, this.ghost);
+    this.scene.add(this.ghost);
     this.comMarker = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 12), new THREE.MeshBasicMaterial({ color: 0xf2c230, depthTest: false }));
     this.comMarker.renderOrder = 10;
-    this.body.add(this.comMarker);
     this.comLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
       new THREE.LineDashedMaterial({ color: 0xf2c230, dashSize: 0.04, gapSize: 0.03, depthTest: false }));
     this.comLine.renderOrder = 10;
@@ -118,41 +96,14 @@ export class GarageView {
 
   /** Modeli yükler; eksik düğüm varsa hata verir (sözleşme). */
   async load(url: string): Promise<void> {
-    const gltf = await new GLTFLoader().loadAsync(url);
-    const byName = new Map<string, THREE.Object3D>();
-    gltf.scene.traverse((o) => { if (o.name) byName.set(o.name, o); });
-    const missing = REQUIRED_NODES.filter((n) => !byName.has(n));
-    if (missing.length) throw new Error(`Modelde eksik düğüm: ${missing.join(', ')}`);
+    const rig = new CarRig(await loadCarModel(url));
+    this.rig = rig;
+    this.scene.add(rig.group);
+    rig.group.add(this.comMarker);
 
-    for (const n of [...BODY_NODES, ...PART_NODES]) {
-      const o = byName.get(n)!;
-      this.body.add(o);
-      if ((PART_NODES as readonly string[]).includes(n)) this.parts.set(n, o);
-    }
-    // Cam: çift yüzlü dışa aktarılır; arka yüzler mavi görünmesin diye derinlik yazmaz.
-    this.body.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) if (m.transparent) { m.depthWrite = false; }
-      }
-    });
-
-    // Saydam gövde seçeneği için kabuk malzemeleri (boya ve trim; cam zaten saydam).
-    for (const n of ['body', 'mirrors'] as const) {
-      byName.get(n)!.traverse((o) => {
-        if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-          if (m instanceof THREE.MeshStandardMaterial && !m.transparent) {
-            const own = m.clone();
-            o.material = Array.isArray(o.material) ? o.material.map((x) => (x === m ? own : x)) : own;
-            this.shellMaterials.push(own);
-          }
-        }
-      });
-    }
-
-    // Önceki duruşun hayaleti: gövde kabuğu, saydam.
-    const ghostMat = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.18, depthWrite: false, wireframe: false });
-    const shell = byName.get('body')!.clone();
+    // Önceki duruşun hayaleti: gövde kabuğu, saydam, kenar çizgili.
+    const ghostMat = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.18, depthWrite: false });
+    const shell = rig.shell.clone();
     shell.traverse((o) => { if (o instanceof THREE.Mesh) o.material = ghostMat; });
     const edges = new THREE.Group();
     shell.traverse((o) => {
@@ -161,24 +112,11 @@ export class GarageView {
     this.ghost.add(shell, edges);
     this.ghost.visible = false;
 
-    const tpl = (n: string): THREE.Object3D => byName.get(n)!;
     for (let i = 0; i < 4; i++) {
-      const side: 1 | -1 = i % 2 === 0 ? 1 : -1;
-      const group = new THREE.Group();
-      const assembly = new THREE.Group();
-      // Sağ köşede fizik y yansıtılır (three z): dış yüz dışa, kaliper arkada kalır.
-      assembly.scale.z = side;
-      group.add(assembly);
-      const tire = tpl('tire').clone(), rimStock = tpl('rim-stock').clone(), rimForged = tpl('rim-forged').clone();
-      const disc = tpl('brake-disc').clone(), caliper = tpl('caliper').clone();
-      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.028, 8, 72), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
-      assembly.add(tire, rimStock, rimForged, disc, caliper, stripe);
-      this.body.add(group);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 12), new THREE.MeshBasicMaterial({ color: 0xd9dde2, transparent: true, opacity: 0.85 }));
       this.scene.add(bar);
-      this.corners.push({ group, assembly, tire, rimStock, rimForged, disc, caliper, stripe, bar, side });
+      this.bars.push(bar);
     }
-    for (const n of WHEEL_NODES) tpl(n).removeFromParent();
     this.ready = true;
     if (this.pending) { const p = this.pending; this.pending = null; this.update(p.visual, p.pose, p.previous); }
   }
@@ -188,44 +126,12 @@ export class GarageView {
     if (!this.ready) { this.pending = { visual, pose, previous }; return; }
     this.last = { visual, pose, previous };
     this.lastPose = pose;
-    place(this.body, pose);
+    const rig = this.rig!;
+    place(rig.group, pose);
     this.ghost.visible = this.showGhost && previous !== null && poseDiffers(previous, pose);
     if (previous) place(this.ghost, previous);
-
-    const show = (n: string, on: boolean): void => { this.parts.get(n)!.visible = on; };
-    show('rear-wing', visual.rearWing);
-    show('front-splitter', visual.frontSplitter);
-    show('roll-cage', visual.rollCage);
-    show('seat-stock-left', visual.driverSeat === 'stock');
-    show('seat-bucket-left', visual.driverSeat === 'bucket');
-    show('seat-stock-right', visual.passengerSeat);
-
-    const nominalOut = new THREE.Vector3();
-    const out = new THREE.Vector3();
-    this.corners.forEach((c, i) => {
-      const cp = pose.corners[i]!;
-      const axle = i < 2 ? 'front' : 'rear';
-      const ts = visual.tire[axle];
-      physicsToThreePosition(cp.hub, c.group.position);
-      // Birim modelin dış ekseni (three): sol (0,0,−1); sağda yansıtma sonrası (0,0,+1).
-      nominalOut.set(0, 0, -c.side);
-      physicsToThreePosition(cp.axleOut, out);
-      c.group.quaternion.setFromUnitVectors(nominalOut, out.normalize());
-      // Ölçü: radyal yarıçap, eksenel genişlik (birim model ölçeği 1).
-      const R = ts.radius, W = ts.width, rr = visual.rimRadius / UNIT_RIM_RADIUS;
-      c.tire.scale.set(R, R, W);
-      c.rimStock.scale.set(rr, rr, W);
-      c.rimForged.scale.set(rr, rr, W);
-      c.disc.scale.set(R, R, W);
-      c.caliper.scale.set(R, R, W);
-      c.stripe.scale.set(R, R, W);
-      c.stripe.position.z = -0.505 * W; // dış yanak (fizik +y = three −z); konum ölçekten etkilenmez
-      c.rimStock.visible = visual.rim[axle] === 'stock';
-      c.rimForged.visible = visual.rim[axle] === 'forged';
-      const cmp = visual.compound[axle];
-      c.stripe.visible = cmp !== null;
-      if (cmp) (c.stripe.material as THREE.MeshStandardMaterial).color.setHex(COMPOUND_COLORS[cmp]);
-    });
+    rig.applyVisual(visual);
+    pose.corners.forEach((cp, i) => rig.setWheel(i, cp.hub, cp.axleOut, 0));
 
     // Kütle merkezi (gövde çerçevesi) ve zemine dikey çizgi.
     physicsToThreePosition(pose.centerOfMass, this.comMarker.position);
@@ -238,26 +144,21 @@ export class GarageView {
     this.comLine.computeLineDistances();
 
     // Yük çubukları: temas noktasının dışında, yükle orantılı yükseklik (1 m = 10 kN).
-    this.body.updateMatrixWorld(true);
-    this.corners.forEach((c, i) => {
-      const cp = pose.corners[i]!;
-      const h = Math.max(cp.load * LOAD_SCALE, 0.01);
-      const p = c.group.getWorldPosition(this.tmp);
-      c.bar.visible = this.showLoads;
-      c.bar.scale.set(1, h, 1);
-      c.bar.position.set(p.x, h / 2, p.z - c.side * (visual.tire[i < 2 ? 'front' : 'rear'].width / 2 + 0.12));
+    rig.group.updateMatrixWorld(true);
+    this.bars.forEach((bar, i) => {
+      const h = Math.max(pose.corners[i]!.load * LOAD_SCALE, 0.01);
+      const p = rig.wheelWorldPosition(i, this.tmp);
+      const side = i % 2 === 0 ? 1 : -1;
+      bar.visible = this.showLoads;
+      bar.scale.set(1, h, 1);
+      bar.position.set(p.x, h / 2, p.z - side * (rig.tireWidth(i) / 2 + 0.12));
     });
     this.render();
   }
 
   /** Gövde kabuğunu saydam yapar: kafes, koltuklar ve kütle merkezi görünür. */
   setXray(on: boolean): void {
-    for (const m of this.shellMaterials) {
-      m.transparent = on;
-      m.opacity = on ? 0.22 : 1;
-      m.depthWrite = !on;
-      m.needsUpdate = true;
-    }
+    this.rig?.setXray(on);
     this.render();
   }
 
@@ -301,11 +202,11 @@ export class GarageView {
       el.style.left = `${((p.x + 1) / 2) * w}px`;
       el.style.top = `${((1 - p.y) / 2) * h}px`;
     };
-    this.corners.forEach((c, i) => {
-      const el = this.labels.loads[i]!;
-      if (!pose) { el.hidden = true; return; }
+    this.labels.loads.forEach((el, i) => {
+      const bar = this.bars[i];
+      if (!pose || !bar) { el.hidden = true; return; }
       el.textContent = `${(pose.corners[i]!.load / 1000).toFixed(2)} kN`;
-      put(el, this.tmp.copy(c.bar.position).setY(c.bar.scale.y + 0.06), this.showLoads);
+      put(el, this.tmp.copy(bar.position).setY(bar.scale.y + 0.06), this.showLoads);
     });
     if (pose) {
       this.labels.com.textContent = `KM ${toMm(pose.centerOfMassHeight).toFixed(0)} mm`;

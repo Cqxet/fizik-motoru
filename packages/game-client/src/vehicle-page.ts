@@ -18,6 +18,11 @@ import { renderLineChart, type Series } from './charts/line-chart.ts';
 import { physicsToThreePosition } from './rendering/coords.ts';
 import { TelemetryRing } from './telemetry/ring-buffer.ts';
 import { buildTerrain, VehicleVisual } from './scenes/vehicle-scene.ts';
+import { loadCarModel, type CarModelAsset } from './scenes/car-rig.ts';
+import { MODEL_URL_PATH } from './garage/model-contract.ts';
+import { defaultWheelSpec } from './garage/context.ts';
+import { visualState } from './garage/visual-state.ts';
+import type { PartDefinition } from '@ccs/vehicle-data';
 import { createScenarios, type KeyState, type Scenario } from './scenes/vehicle-scenarios.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -39,6 +44,7 @@ const vehicleSel = $<HTMLSelectElement>('vehicle');
 const speedSel = $<HTMLSelectElement>('speed');
 const cameraSel = $<HTMLSelectElement>('camera');
 const forcesChk = $<HTMLInputElement>('forces');
+const xrayChk = $<HTMLInputElement>('xray');
 const pauseBtn = $<HTMLButtonElement>('pause');
 
 // ---- Three.js ----
@@ -88,6 +94,10 @@ let paused = false;
 let stepTimeAcc = 0, stepCountAcc = 0, iterAcc = 0, iterMax = 0;
 
 let e46Cache: VehicleParams | null = null;
+/** Garaj kurulumunun takılı parçaları (görünür düğümler için); diğer araçlarda boş. */
+let currentParts: PartDefinition[] = [];
+/** Araç modeli (Aşama 10); yüklenene kadar kutu gövde çizilir. */
+let carAsset: CarModelAsset | null = null;
 /** Garajdaki (localStorage) etkin kurulum: parçalar + ayar. Okunamazsa seri E46 ve uyarı. */
 function garageParams(): VehicleParams {
   const ctx = defaultGarageContext();
@@ -95,11 +105,12 @@ function garageParams(): VehicleParams {
   const saved = findBuild(g.state, g.state.activeBuildId!);
   const note = g.error ? ` Garaj kaydı okunamadı (${g.error}); seri kurulum kullanılıyor.` : g.warnings.length ? ` Kayıt uyarıları: ${g.warnings.join(' ')}` : '';
   $('build-info').textContent = `Garaj kurulumu: ${saved.name} (${saved.parts.length} parça).${note}`;
+  currentParts = saved.parts.map((id) => ctx.catalog.get(id)!);
   return resolveBuild(saved, ctx).params;
 }
 function vehicleParams(compound: CompoundParams | null): VehicleParams {
   // E46 modeli kurulumda motor kalibrasyonu yapar; bir kez kurulup saklanır.
-  if (vehicleSel.value !== 'garage') $('build-info').textContent = '';
+  if (vehicleSel.value !== 'garage') { $('build-info').textContent = ''; currentParts = []; }
   const base = vehicleSel.value === 'garage' ? garageParams()
     : vehicleSel.value === 'e46' ? (e46Cache ??= e46M3EuModel().params) : syntheticVehicle();
   // "Kurulumdaki": aracın kendi lastik hamurları (garajda takılı lastikler) korunur.
@@ -143,8 +154,7 @@ function createSim(): Sim {
   veh.controls = { throttle: 0, clutch: 0, gear: 0, ignition: false, starter: false, steering: 0, brake: 0, handbrake: 0 };
   if (scenario.id === 'free') selectedGear = 0;
   scenario.setup(veh);
-  const visual = new VehicleVisual(veh);
-  visual.showForces = forcesChk.checked;
+  const visual = makeVisual(veh);
   const terrain = buildTerrain(ground, scenario.terrain, SURFACE_COLORS[surfaceSel.value] ?? 0x8a8f96);
   scene.add(terrain, visual.group);
   $('desc').textContent = scenario.description;
@@ -152,6 +162,13 @@ function createSim(): Sim {
     ? 'W gaz · S fren · A/D direksiyon · Q/E vites · Boşluk debriyaj · X el freni · sahneye tıklayıp klavyeyi kullanın'
     : 'Duraklatınca grafiklerin üzerine gelerek değer okuyabilirsiniz';
   return { world, veh, visual, terrain, scenario, t0, ring: new TelemetryRing(1200, 17), qRing: new TelemetryRing(1200, 4), prevV: veh.body.linearVelocity.clone(), ax: 0, ay: 0 };
+}
+
+function makeVisual(veh: Vehicle): VehicleVisual {
+  const v = new VehicleVisual(veh, carAsset ? { asset: carAsset, visual: visualState(veh.params, currentParts, defaultWheelSpec()) } : null);
+  v.showForces = forcesChk.checked;
+  v.setXray(xrayChk.checked);
+  return v;
 }
 
 function disposeSim(s: Sim): void {
@@ -180,6 +197,15 @@ $('csv').addEventListener('click', () => {
 });
 $('reset').addEventListener('click', reset);
 forcesChk.addEventListener('change', () => { sim.visual.showForces = forcesChk.checked; });
+xrayChk.addEventListener('change', () => sim.visual.setXray(xrayChk.checked));
+// Model gelince yalnızca görsel değişir; fizik ve telemetri sürer.
+loadCarModel(`${import.meta.env.BASE_URL}${MODEL_URL_PATH}`).then((asset) => {
+  carAsset = asset;
+  scene.remove(sim.visual.group);
+  sim.visual.dispose();
+  sim.visual = makeVisual(sim.veh);
+  scene.add(sim.visual.group);
+}).catch((e: Error) => { $('build-info').textContent += ` Araç modeli yüklenemedi (${e.message}); kutu gövde gösteriliyor.`; console.error(e); });
 pauseBtn.addEventListener('click', () => {
   paused = !paused;
   pauseBtn.textContent = paused ? 'Devam' : 'Duraklat';
@@ -341,7 +367,8 @@ let last = performance.now();
 let frameAvg = 16.7;
 let frame = 0;
 renderer.setAnimationLoop((now) => {
-  const frameMs = Math.min(now - last, 100);
+  // rAF zaman damgası karenin başlangıcıdır; ilk karede performance.now() ölçümünden önce olabilir (negatif süre).
+  const frameMs = Math.max(0, Math.min(now - last, 100));
   last = now;
   frameAvg += (frameMs - frameAvg) * 0.05;
   const simSeconds = paused ? 0 : (frameMs / 1000) * Number(speedSel.value);
