@@ -20,6 +20,7 @@
  * torkuna (debriyaj itmesine) bağlıdır. Her yinelemede güncel itmelerle
  * yeniden değerlendirilir.
  */
+import { SymmetricInverter } from '../math/dense.ts';
 
 export interface FrictionElement {
   readonly name: string;
@@ -30,6 +31,20 @@ export interface FrictionElement {
    * bağlı olabilir (λ dizisi, N·m·s).
    */
   capacity: (lambdas: Float64Array, dt: number) => number;
+  /**
+   * Yumuşak eleman (isteğe bağlı): hedef λ = −dt·(D·v + b), sonra kapasite
+   * sınırı. D = 0, b = 0 ve yumuşaklık yoksa eleman v = 0'a zorlar (sert).
+   * Örtük sönümleyici (amortisör) ve doğrusallaştırılmış lastik kuvveti için
+   * kullanılır; değerler her adımda dışarıdan güncellenir.
+   */
+  readonly soft?: SoftParams;
+}
+
+export interface SoftParams {
+  /** D ≥ 0, N·s/m veya N·m·s/rad. */
+  damping: number;
+  /** b, N veya N·m. */
+  bias: number;
 }
 
 export interface SolverResult {
@@ -50,25 +65,52 @@ export class FrictionSolver {
   /** Son çözümün itmeleri (bir sonraki adımda sıcak başlangıç için). */
   readonly lambdas: Float64Array;
 
+  private readonly inverter: SymmetricInverter;
+
   constructor(massMatrix: Float64Array, n: number, elements: readonly FrictionElement[]) {
     this.n = n;
-    this.invMass = invertSymmetric(massMatrix, n);
+    this.inverter = new SymmetricInverter(n);
+    this.invMass = new Float64Array(n * n);
     for (const el of elements) {
       if (el.row.length !== n) throw new Error(`FrictionSolver: "${el.name}" satır uzunluğu ${el.row.length} ≠ ${n}`);
-      const w = new Float64Array(n);
-      for (let i = 0; i < n; i++) {
-        let s = 0;
-        for (let j = 0; j < n; j++) s += this.invMass[i * n + j]! * el.row[j]!;
-        w[i] = s;
-      }
-      let gw = 0;
-      for (let i = 0; i < n; i++) gw += el.row[i]! * w[i]!;
-      // Satırı sıfır olan eleman (ör. boştaki vitesle ilişkili) etkisizdir.
-      this.effMass.push(gw > 0 ? 1 / gw : 0);
-      this.w.push(w);
+      this.w.push(new Float64Array(n));
+      this.effMass.push(0);
       this.elements.push(el);
     }
     this.lambdas = new Float64Array(elements.length);
+    this.setMassMatrix(massMatrix);
+  }
+
+  /**
+   * Kütle matrisini değiştirir (bellek ayırmadan) ve eleman büyüklüklerini
+   * yeniden hesaplar. Simetrik pozitif tanımlı olmalı.
+   */
+  setMassMatrix(massMatrix: ArrayLike<number>): void {
+    this.inverter.invert(massMatrix, this.n, this.invMass);
+    this.refreshRows();
+  }
+
+  /** Eleman satırları yerinde değiştiyse w = M⁻¹gᵀ ve etkin ataleti yeniler. */
+  refreshRows(): void {
+    const n = this.n;
+    for (let k = 0; k < this.elements.length; k++) {
+      const row = this.elements[k]!.row;
+      const w = this.w[k]!;
+      let gw = 0;
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        for (let j = 0; j < n; j++) s += this.invMass[i * n + j]! * row[j]!;
+        w[i] = s;
+        gw += row[i]! * s;
+      }
+      // Satırı sıfır olan eleman (ör. havadaki tekerleğin lastiği) etkisizdir.
+      this.effMass[k] = gw > 1e-300 ? 1 / gw : 0;
+    }
+  }
+
+  /** M⁻¹ (salt okunur görünüm). */
+  get inverseMass(): Float64Array {
+    return this.invMass;
   }
 
   getElements(): readonly FrictionElement[] {
@@ -113,9 +155,18 @@ export class FrictionSolver {
         const g = els[k]!.row;
         let v = 0;
         for (let i = 0; i < n; i++) v += g[i]! * u[i]!;
-        const cap = els[k]!.capacity(lam, dt) * dt;
+        const el = els[k]!;
+        const cap = el.capacity(lam, dt) * dt;
         const old = lam[k]!;
-        const next = Math.min(Math.max(old - m * v, -cap), cap);
+        let next: number;
+        if (el.soft) {
+          // λ_hedef = −dt(D·(v + δ/m) + b) → δ = −(λ + dt(D·v + b)) / (1 + dt·D/m)
+          const D = el.soft.damping;
+          next = old - (old + dt * (D * v + el.soft.bias)) / (1 + (dt * D) / m);
+        } else {
+          next = old - m * v;
+        }
+        next = Math.min(Math.max(next, -cap), cap);
         const d = next - old;
         if (d !== 0) {
           lam[k] = next;

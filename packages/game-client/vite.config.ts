@@ -15,6 +15,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         dyno: resolve(import.meta.dirname, 'dyno.html'),
+        vehicle: resolve(import.meta.dirname, 'vehicle.html'),
       },
     },
   },

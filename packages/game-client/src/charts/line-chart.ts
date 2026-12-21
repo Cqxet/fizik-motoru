@@ -102,9 +102,17 @@ export function renderLineChart(host: HTMLElement, series: readonly Series[], o:
       if (Number.isFinite(y)) d += `${d ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`;
     });
     el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
-    if (series.length >= 2) {
-      const i = s.xs.length - 1;
-      el('text', { x: sx(s.xs[i]!) + 6, y: sy(s.ys[i]!) + 4, class: 'direct-label' }, svg).textContent = s.label ?? s.name;
+  }
+  // Çizgi sonu etiketleri: dikeyde en az 12 px aralıkla itilerek çakışma önlenir.
+  if (series.length >= 2) {
+    const labels = series
+      .filter((s) => s.xs.length > 0 && Number.isFinite(s.ys.at(-1)!))
+      .map((s) => ({ text: s.label ?? s.name, x: sx(s.xs.at(-1)!) + 6, y: sy(s.ys.at(-1)!) + 4 }))
+      .sort((p, q) => p.y - q.y);
+    for (let i = 1; i < labels.length; i++) labels[i]!.y = Math.max(labels[i]!.y, labels[i - 1]!.y + 12);
+    const overflow = labels.length > 0 ? labels.at(-1)!.y - (m.t + ih + 4) : 0;
+    for (const l of labels) {
+      el('text', { x: l.x, y: l.y - Math.max(0, overflow), class: 'direct-label' }, svg).textContent = l.text;
     }
   }
 

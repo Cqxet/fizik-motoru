@@ -6,7 +6,19 @@
  * itişli bir otomobil için makul olacak şekilde seçilmiştir. Amaç
  * denklemleri ve çözücüyü sınamaktır, bir aracın performansını değil.
  */
-import { Table1D, type DrivetrainParams, type EngineParams } from '../src/index.ts';
+import {
+  COMPOUNDS,
+  Mat3,
+  Table1D,
+  Vec3,
+  staticPreloads,
+  type CornerParams,
+  type DrivetrainParams,
+  type EngineParams,
+  type MagicFormulaCoefficients,
+  type TireParams,
+  type VehicleParams,
+} from '../src/index.ts';
 
 export const rpm = (n: number): number => (n * 2 * Math.PI) / 60;
 
@@ -53,6 +65,100 @@ export function testDrivetrain(overrides: Partial<DrivetrainParams> = {}): Omit<
     },
     rearAxle: { finalDriveRatio: 3.6, finalDriveEfficiency: 0.97, carrierInertia: 0.05, differential: { type: 'open' } },
     wheelInertia: [1.2, 1.2, 1.2, 1.2],
+    ...overrides,
+  };
+}
+
+/**
+ * SENTETİK binek lastiği (≈ 225/45 R17 büyüklük mertebesi). Katsayılar bir
+ * gerçek lastiğin ölçümü değildir; tipik büyüklükleri (μ ≈ 1.1, viraj
+ * rijitliği ≈ 1200 N/°, pnömatik iz ≈ 30 mm) üretecek biçimde seçilmiştir.
+ */
+export const testTireMf: MagicFormulaCoefficients = {
+  FNOMIN: 4000, UNLOADED_RADIUS: 0.316, NOMPRES: 220e3,
+  PCX1: 1.6, PDX1: 1.15, PDX2: -0.08, PEX1: 0.3, PEX2: 0.1, PKX1: 22, PKX2: 0, PKX3: 0.2,
+  PPX1: -0.2, PPX3: -0.1,
+  PCY1: 1.35, PDY1: 1.05, PDY2: -0.1, PDY3: 1.0, PEY1: -0.4, PEY2: -0.2, PEY3: 0.1,
+  PKY1: 18, PKY2: 1.8, PKY4: 2, PKY6: 0.9, PVY3: 0.05,
+  PPY1: -0.3, PPY3: -0.1,
+  QBZ1: 10, QCZ1: 1.2, QDZ1: 0.09, QDZ8: 0.1, QEZ1: -1.5, QBZ10: 0.5,
+  RBX1: 12, RBX2: 10, RCX1: 1.0, RBY1: 10, RBY2: 8, RCY1: 1.0,
+};
+
+export function testTire(overrides: Partial<TireParams> = {}): TireParams {
+  return {
+    name: 'sentetik-225-45R17',
+    mf: testTireMf,
+    verticalStiffness: 250e3,
+    verticalStiffnessPressureFactor: 0.7,
+    verticalDamping: 200,
+    longitudinalCarcassStiffness: 450e3,
+    lateralCarcassStiffness: 160e3,
+    carcassPressureFactor: 0.4,
+    longitudinalCarcassDamping: 1500,
+    lateralCarcassDamping: 2500,
+    carcassDampingFadeSpeed: 3,
+    rollingResistance: { QSY1: 0.011, QSY3: 0.0015, referenceSpeed: 16.7 },
+    ...overrides,
+  };
+}
+
+/**
+ * SENTETİK araç: ≈1500 kg, arkadan itişli, %52 ön ağırlık. Referans
+ * çerçevesi: orijin arka aks merkezinin altında zemin seviyesinde (tasarım
+ * sürüş yüksekliğinde), x ileri. Gerçek bir aracın verisi değildir.
+ */
+export function testVehicle(overrides: Partial<VehicleParams> = {}): VehicleParams {
+  const L = 2.7, tf = 0.75, tr = 0.755, hz = 0.3;
+  const mp = {
+    mass: 1500,
+    centerOfMass: new Vec3(0.52 * L, 0, 0.5),
+    inertia: Mat3.fromRows([550, 0, 0], [0, 2300, 0], [0, 0, 2500]),
+  };
+  const deg = Math.PI / 180;
+  const front = (name: string, y: number): CornerParams => ({
+    name,
+    geometry: {
+      hubPosition: new Vec3(L, y, hz), rollCenterHeight: 0.05, antiPitchAngle: 0.05,
+      staticCamber: -1.5 * deg, camberGain: -0.6, staticToe: 0, bumpSteer: 0, caster: 6 * deg, kingpinInclination: 12 * deg,
+    },
+    unsprungMass: 40, spinInertia: 1.1,
+    spring: { rate: 32000, motionRatio: 0.95, preload: 0 },
+    damper: { bumpSlow: 2100, bumpFast: 1000, reboundSlow: 4200, reboundFast: 2000, kneeSpeed: 0.1, motionRatio: 0.95 },
+    bumpStop: { gap: 0.06, rate: 100e3, progressiveRate: 2e6 },
+    droopStop: { travel: 0.09, rate: 200e3 },
+    steered: true,
+  });
+  const rear = (name: string, y: number): CornerParams => ({
+    name,
+    geometry: {
+      hubPosition: new Vec3(0, y, hz), rollCenterHeight: 0.1, antiPitchAngle: -0.08,
+      staticCamber: -1.8 * deg, camberGain: -0.8, staticToe: 0.1 * deg, bumpSteer: 0, caster: 0, kingpinInclination: 0,
+    },
+    unsprungMass: 45, spinInertia: 1.2,
+    spring: { rate: 50000, motionRatio: 0.75, preload: 0 },
+    damper: { bumpSlow: 3400, bumpFast: 1700, reboundSlow: 6800, reboundFast: 3400, kneeSpeed: 0.1, motionRatio: 0.75 },
+    bumpStop: { gap: 0.06, rate: 100e3, progressiveRate: 2e6 },
+    droopStop: { travel: 0.09, rate: 200e3 },
+    steered: false,
+  });
+  const corners = [front('FL', tf), front('FR', -tf), rear('RL', tr), rear('RR', -tr)] as const;
+  const pre = staticPreloads(mp, corners);
+  const withPreload = corners.map((c, i) => ({ ...c, spring: { ...c.spring, preload: pre[i]! } })) as unknown as VehicleParams['corners'];
+  const { wheelInertia: _w, ...dt } = testDrivetrain();
+  const tire = testTire();
+  return {
+    name: 'sentetik-sedan',
+    massProperties: mp,
+    corners: withPreload,
+    tires: [tire, tire, tire, tire],
+    compounds: [COMPOUNDS.street, COMPOUNDS.street, COMPOUNDS.street, COMPOUNDS.street],
+    tirePressures: [220e3, 220e3, 220e3, 220e3],
+    antiRollBars: { front: 25000, rear: 12000 },
+    steering: { ratio: 15, ackermann: 0.6, maxSteeringWheelAngle: 8 },
+    engine: testEngine(),
+    drivetrain: dt,
+    engineAxis: new Vec3(1, 0, 0),
     ...overrides,
   };
 }

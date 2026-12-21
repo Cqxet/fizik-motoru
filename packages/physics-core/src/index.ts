@@ -37,6 +37,13 @@ export {
 } from './integration/ode.ts';
 
 export { Table1D } from './math/table1d.ts';
+export { SymmetricInverter } from './math/dense.ts';
+
+export * from './collision/ground.ts';
+export * from './tires/surface.ts';
+export * from './tires/magic-formula.ts';
+export * from './tires/tire.ts';
+export * from './tires/compounds.ts';
 
 export * from './engine/air.ts';
 export * from './engine/engine-model.ts';
@@ -51,6 +58,10 @@ export * from './differential/differential.ts';
 export { FrictionSolver, invertSymmetric, type FrictionElement, type SolverResult } from './drivetrain/friction-solver.ts';
 export * from './drivetrain/drivetrain.ts';
 export { Powertrain, type DriverControls } from './drivetrain/powertrain.ts';
+
+export * from './suspension/suspension.ts';
+export * from './suspension/steering.ts';
+export * from './vehicle/vehicle.ts';
 
 export {
   World,

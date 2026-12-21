@@ -1,0 +1,53 @@
+/* Grafik sayfaları için ortak stil (dataviz referans paleti, koyu mod; seri 1–4 doğrulandı). */
+.viz-root {
+  color-scheme: dark;
+  --surface-1: #191919;
+  --page: #101214;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --grid: #2a2d31;
+  --axis: #4a4f56;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+}
+html, body { margin: 0; background: var(--page); color: var(--text-primary); font: 13px/1.45 system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 16px; margin: 0 0 4px; }
+h2 { font-size: 13px; margin: 18px 0 8px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+p.note { margin: 0 0 10px; color: var(--text-secondary); max-width: 900px; }
+.warn { color: #e0b456; }
+a { color: var(--series-1); }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 14px; }
+button, select { background: #22262b; color: var(--text-primary); border: 1px solid #3a4048; border-radius: 4px; padding: 4px 9px; font: inherit; }
+button:hover, select:hover { border-color: #5a626c; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tile { background: var(--surface-1); border: 1px solid #262a2f; border-radius: 8px; padding: 10px 12px; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .sub { color: var(--text-secondary); font-size: 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 12px; }
+.chart { position: relative; background: var(--surface-1); border: 1px solid #262a2f; border-radius: 8px; padding: 10px 12px 6px; min-width: 0; }
+.chart-title { font-weight: 600; margin-bottom: 4px; }
+.legend { display: flex; gap: 14px; color: var(--text-secondary); font-size: 12px; margin-bottom: 2px; }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.key-line { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.axis-label { fill: var(--text-secondary); font-size: 11px; }
+.direct-label { fill: var(--text-primary); font-size: 11px; }
+.crosshair { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
+.tooltip { position: absolute; width: 170px; pointer-events: none; background: #23262a; border: 1px solid #3a3f45; border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.tip-x { color: var(--text-secondary); margin-bottom: 3px; }
+.tip-row { display: flex; align-items: center; gap: 6px; }
+.tip-row strong { font-variant-numeric: tabular-nums; }
+.tip-name { color: var(--text-secondary); }
+details { margin-top: 10px; }
+details summary { cursor: pointer; color: var(--text-secondary); }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 6px; }
+th, td { padding: 2px 10px 2px 0; text-align: right; }
+th { color: var(--text-secondary); font-weight: 500; }
+.status { color: var(--text-secondary); margin-left: 6px; }

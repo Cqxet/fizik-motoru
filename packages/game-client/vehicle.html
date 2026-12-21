@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Custom Car Simulator — Aşama 3: Süspansiyon ve lastikler</title>
+    <link rel="stylesheet" href="/src/styles/viz.css" />
+    <style>
+      main { max-width: 1400px; }
+      .stage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
+      #viewport { position: relative; height: 480px; background: #0c0e10; border: 1px solid #262a2f; border-radius: 8px; overflow: hidden; }
+      #viewport canvas { display: block; }
+      #hint { position: absolute; left: 10px; bottom: 8px; color: var(--text-secondary); font-size: 12px; pointer-events: none; }
+      .side { display: flex; flex-direction: column; gap: 8px; }
+      .side .tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .side .tile .value { font-size: 18px; }
+      #desc { color: var(--text-secondary); max-width: 1100px; margin: 0 0 8px; min-height: 1.4em; }
+      .bad { color: #dc3c3d; }
+      @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body class="viz-root">
+    <main>
+      <h1>Aşama 3 — Süspansiyon, lastikler ve araç dinamiği</h1>
+      <p class="note">
+        Bütün hareket fizik çekirdeğinde hesaplanır (gövde + 4 süspansiyon köşesi + Magic Formula lastikleri + güç aktarımı, tek birleşik çözücü, 240 Hz).
+        Görsel katman yalnızca okur. <b class="warn">Araç ve lastik verisi SENTETİKTİR</b> (≈1500 kg arkadan itişli sedan), gerçek bir aracın verisi değildir.
+        Fren, ABS ve aerodinamik Aşama 4’te. <a href="./dyno.html">Aşama 2 sayfası</a> · <a href="./">Aşama 1 sayfası</a>
+      </p>
+
+      <div class="filters">
+        <label>Senaryo <select id="scenario"></select></label>
+        <label>Zemin
+          <select id="surface">
+            <option value="dryAsphalt" selected>Kuru asfalt</option>
+            <option value="wetAsphalt">Islak asfalt</option>
+            <option value="gravel">Çakıl</option>
+            <option value="grass">Çim</option>
+            <option value="dirt">Toprak</option>
+          </select>
+        </label>
+        <label>Lastik
+          <select id="compound">
+            <option value="street" selected>Sokak</option>
+            <option value="sport">Spor</option>
+            <option value="semiSlick">Yarı slick</option>
+            <option value="slick">Slick</option>
+            <option value="drift">Drift</option>
+            <option value="rally">Ralli</option>
+          </select>
+        </label>
+        <label>Hız
+          <select id="speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+          </select>
+        </label>
+        <label>Kamera
+          <select id="camera">
+            <option value="chase" selected>Takip</option>
+            <option value="side">Yan</option>
+            <option value="front">Ön</option>
+            <option value="top">Üst</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="forces" checked /> Kuvvet okları</label>
+        <button id="reset">Baştan başlat</button>
+        <button id="pause">Duraklat</button>
+        <span class="status" id="status"></span>
+      </div>
+      <p id="desc"></p>
+
+      <div class="stage">
+        <div id="viewport"><div id="hint"></div></div>
+        <div class="side">
+          <div class="tiles" id="tiles"></div>
+        </div>
+      </div>
+
+      <h2>Canlı telemetri (son 10 s, 120 Hz)</h2>
+      <div class="grid2">
+        <div id="chart-fz"></div>
+        <div id="chart-kappa"></div>
+        <div id="chart-alpha"></div>
+        <div id="chart-q"></div>
+        <div id="chart-attitude"></div>
+        <div id="chart-speed"></div>
+      </div>
+      <details>
+        <summary>Tablo görünümü (anlık köşe değerleri)</summary>
+        <div id="corner-table"></div>
+      </details>
+    </main>
+    <script type="module" src="/src/vehicle-page.ts"></script>
+  </body>
+</html>

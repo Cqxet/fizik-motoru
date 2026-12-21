@@ -9,11 +9,13 @@ import { formatResults, runCase } from './harness.ts';
 import { invariantCases } from '../bench/invariants.bench.ts';
 import { rigidBodyCases } from '../bench/rigid-body.bench.ts';
 import { powertrainCases } from '../bench/powertrain.bench.ts';
+import { vehicleCases } from '../bench/vehicle.bench.ts';
 
 const suites = [
   { title: 'NaN/Inf durum denetimi', cases: invariantCases() },
   { title: 'Rijit cisim adımı', cases: rigidBodyCases() },
   { title: 'Motor ve aktarma organı', cases: powertrainCases() },
+  { title: 'Araç (süspansiyon + lastik + aktarma, birleşik çözücü)', cases: vehicleCases() },
 ];
 
 const cpu = cpus()[0]?.model ?? 'bilinmiyor';

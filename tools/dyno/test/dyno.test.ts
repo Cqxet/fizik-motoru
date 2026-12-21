@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ISA_SEA_LEVEL, steadyState } from '@ccs/physics-core';
+import { FlatGround, ISA_SEA_LEVEL, SURFACES, Vehicle, World, steadyState } from '@ccs/physics-core';
 import {
+  syntheticVehicle,
   accelerationRun,
   noSlipPowertrain,
   peak,
@@ -88,5 +89,18 @@ describe('kaymasız hızlanma koşusu', () => {
     }
     const vFinal = pt.drivetrain.wheelSpeeds[2]! * load.wheelRadius;
     expect(Math.abs(vFinal / vExpected - 1)).toBeLessThan(0.005);
+  });
+});
+
+describe('sentetik araç', () => {
+  it('düz zeminde oturur: ΣFz = m·g, durgun', () => {
+    const world = new World({ invariantPolicy: 'throw' });
+    const veh = new Vehicle(syntheticVehicle(), new FlatGround(SURFACES.dryAsphalt));
+    veh.attach(world);
+    veh.placeOnGround(0, 0, 0);
+    for (let i = 0; i < 720; i++) world.step();
+    const fz = veh.corners.reduce((s, c) => s + c.Fz, 0);
+    expect(fz / (1500 * 9.80665)).toBeCloseTo(1, 6);
+    expect(veh.body.linearVelocity.length()).toBeLessThan(1e-4);
   });
 });

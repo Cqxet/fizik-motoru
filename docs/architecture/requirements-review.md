@@ -24,6 +24,12 @@ Açık (explicit) Euler için kararlılık sınırı Δt < 2τ ≈ 2 ms'dir. 240
 - Bunlar yetmezse yalnızca tekerlek ve aktarma organı alt sistemi için sabit sayıda alt adım kullanılacak (ör. 4×; gereksinim §4.1 buna izin veriyor).
 - Kabul testi: araç duruştan kalkış, düşük hızda frenleme ve durma senaryolarında tekerlek hızı salınım yapmamalı. Sonuç 240/480/960 Hz'de tutarlı olmalı.
 
+**Durum (Aşama 3): ÇÖZÜLDÜ.** Karkas sapması modeli (ADR-016), lastik kuvvetini PGS içinde örtük bir yumuşak eleman olarak çözer; tekerlek dönüşü, gövde ve aktarma organıyla aynı sistemdedir (ADR-014). Alt adım gerekmedi. Kabul testleri geçti:
+- duruştan tam gaz kalkış (çimde patinaj, κ > 0.3);
+- 2 m/s'den yuvarlanma direnciyle durma (en çok bir 5 mm/s'lik geri sallanma, 25 s sonra < 0.1 mm/s);
+- %15 yan eğimde bekleme (10 s'de < 2 mm);
+- 240/480/960 Hz virajda hız ve sapma hızı farkı < %0.02.
+
 ### R2 (Y) — Zaman adımından bağımsızlık testle tanımlanmalı
 
 "Zaman adımının değişmesi davranışı bozmamalı" ifadesi ölçülebilir bir ölçüte çevrilmeli. **Öneri (Aşama 1'den itibaren):** Her entegre senaryo 240, 480 ve 960 Hz'de koşacak. Sonuçlar belirli bir toleransla yakınsamalı; örneğin 0–100 süresi farkı < %1. Bu bir regresyon testi olacak.
@@ -71,6 +77,8 @@ Seri araç için η_v(ω) eğrisi, ölçülmüş tork eğrisini yeniden üretece
 
 Belirli bir lastiğin (ör. E46 M3 orijinal lastiği) Magic Formula katsayıları üreticiler tarafından yayımlanmaz. **Öneri:** Yayımlanmış genel binek lastik katsayı setleri başlangıç olarak kullanılacak (kaynak gösterilerek, **tahmini**). Ardından skidpad, frenleme ve hızlanma verilerine karşı **kalibre** edilecek. Birleşik kayma için MF'nin kendi ağırlık fonksiyonları (G_xα, G_yκ) tercih edilecek; sürtünme elipsi yalnızca karşılaştırma için tutulacak. Karar Aşama 3'te testle verilecek.
 
+**Durum (Aşama 3):** Birleşik kayma için MF G fonksiyonları seçildi (ADR-015). Sürtünme elipsi ayrıca uygulanmadı; testler birleşik kuvvetin sürtünme çemberini aşmadığını (≤ 1.02·D) doğruluyor. Katsayı seti hâlâ SENTETİK; E46 lastiği için tahmini set ve kalibrasyon Aşama 5–6'da.
+
 ### R8 (O) — E46 M3 verisi: neler bulunabilir, neler bulunamaz
 
 - Üretici veya güvenilir kaynaktan **bulunması muhtemel:** kütle, boyutlar, dingil mesafesi, iz genişliği, maksimum güç ve tork, devir sınırı, vites ve diferansiyel oranları, lastik ebatları, fren disk ölçüleri.
@@ -114,3 +122,5 @@ Parça şemasında fiyat ve uyumluluk gibi oyun verileri, fiziksel özelliklerde
 ### R15 (D) — Aşama sırası: lastik teması zemin sorgusu gerektirir
 
 Aşama 3, Aşama 7'deki pist geometrisinden önce geliyor. Bu yüzden Aşama 3'te test için analitik zeminler kullanılacak: düz, eğimli ve tümsekli.
+
+**Durum (Aşama 3): ÇÖZÜLDÜ.** `Ground` arayüzü (düz, eğimli düzlem, analitik fonksiyon, yükseklik alanı) eklendi. Aşama 7'de pist örgüsü aynı arayüzün bir uygulaması olacak.

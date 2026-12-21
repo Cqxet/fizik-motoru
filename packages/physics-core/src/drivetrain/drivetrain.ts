@@ -90,8 +90,32 @@ export interface DrivetrainInputs {
   readonly clutchPedal: number;
 }
 
+/**
+ * Dönen bir atalet: açısal hızı (gövdeye göre) row·u, dönme ekseni gövdede.
+ * Araç modeli bu listeyle aktarma organını gövdeye bağlar: parçanın mutlak
+ * açısal hızı ω_gövde·eksen + row·u olduğundan tepki torkları (motor
+ * devrilme momenti, tekerlek ivmelenmesinin gövdeye tepkisi) kütle
+ * matrisindeki çapraz terimlerden kendiliğinden çıkar.
+ */
+export interface Rotor {
+  readonly name: string;
+  readonly inertia: number;
+  readonly row: Float64Array;
+  /** 'engine': motor krank ekseni; 'axle': tekerlek ekseni yönü (gövde y); 0–3: o tekerleğin (yönlendirilmiş) dingili. */
+  readonly axis: 'engine' | 'axle' | 0 | 1 | 2 | 3;
+}
+
+/** Aktarma organının dışarıdan (araç çözücüsünde) çözülebilmesi için görünümü. */
+export interface DrivetrainSystem {
+  readonly gear: number;
+  readonly n: number;
+  readonly wheelOffset: number;
+  readonly rotors: readonly Rotor[];
+  readonly elements: readonly FrictionElement[];
+}
+
 /** Bir vites için kurulmuş sistem (vites değişene kadar sabit). */
-interface Assembly {
+interface Assembly extends DrivetrainSystem {
   readonly gear: number;
   readonly n: number;
   readonly wheelOffset: number;
@@ -100,6 +124,7 @@ interface Assembly {
   readonly frontCarrierRow: Float64Array;
   readonly rearCarrierRow: Float64Array;
   readonly outputRow: Float64Array;
+  readonly massMatrix: Float64Array;
   readonly clutchIndex: number;
   readonly engineFrictionIndex: number;
 }
@@ -133,6 +158,7 @@ export class Drivetrain {
   private carrierSpeedRear = 0;
   private outputSpeed = 0;
   private inputSpeed = 0;
+  private readonly wheelSpeedsBefore = new Float64Array(4);
 
   constructor(params: DrivetrainParams) {
     validateDrivetrain(params);
@@ -211,42 +237,72 @@ export class Drivetrain {
     const u = this.u[n] ?? (this.u[n] = new Float64Array(n));
     const tau = this.tau[n] ?? (this.tau[n] = new Float64Array(n));
 
-    // Durum → u
-    u[0] = this.engineSpeed;
-    if (a.gear === 0) u[1] = this.inputShaftSpeed;
-    for (let w = 0; w < 4; w++) u[off + w] = this.wheelSpeeds[w]!;
-    const uBefore = Float64Array.from(u);
+    this.writeVelocities(u, 0);
+    for (let w = 0; w < 4; w++) this.wheelSpeedsBefore[w] = this.wheelSpeeds[w]!;
 
-    // Dış torklar (genelleştirilmiş)
     tau.fill(0);
-    tau[0] = inputs.engineDriveTorque;
-    for (let w = 0; w < 4; w++) tau[off + w] = wheelTorques[w]!;
-    const inputSpeed = dot(a.inputRow, u);
-    this.inputSpeed = inputSpeed;
-    const visc = -p.gearbox.viscousDrag * inputSpeed;
-    for (let i = 0; i < n; i++) tau[i] = tau[i]! + a.inputRow[i]! * visc;
-
-    // Sınırlar için adım başı değerler
-    this.engineFrictionCap = Math.max(inputs.engineFrictionCapacity, 0);
-    this.clutchCap = this.clutchCapacity(inputs.clutchPedal);
-    this.carrierSpeedFront = dot(a.frontCarrierRow, u);
-    this.carrierSpeedRear = dot(a.rearCarrierRow, u);
-    this.outputSpeed = dot(a.outputRow, u);
+    this.beginStep(inputs, u, 0);
+    this.addGeneralizedForces(inputs, tau, 0);
+    for (let w = 0; w < 4; w++) tau[off + w] = tau[off + w]! + wheelTorques[w]!;
 
     a.solver.applyGeneralizedTorque(u, tau, dt);
     this.lastSolve = a.solver.solve(u, dt);
 
-    // u → durum
-    this.engineSpeed = u[0]!;
+    this.readVelocities(u, 0, dt, a.solver.lambdas, 0);
     for (let w = 0; w < 4; w++) {
-      const omega = u[off + w]!;
-      this.wheelDriveTorques[w] = (p.wheelInertia[w]! * (omega - uBefore[off + w]!)) / dt - wheelTorques[w]!;
+      this.wheelDriveTorques[w] = (p.wheelInertia[w]! * (this.wheelSpeeds[w]! - this.wheelSpeedsBefore[w]!)) / dt - wheelTorques[w]!;
+    }
+  }
+
+  // ---- Dış çözücüye gömme (araç modeli) ----
+
+  /** Güncel vitesin sistemi (rotorlar, sürtünme elemanları). Vites değişince değişir. */
+  get system(): DrivetrainSystem {
+    return this.assembly;
+  }
+
+  /** Durumu genelleştirilmiş hız vektörüne yazar: u[offset … offset+n). */
+  writeVelocities(u: Float64Array, offset: number): void {
+    const a = this.assembly;
+    u[offset] = this.engineSpeed;
+    if (a.gear === 0) u[offset + 1] = this.inputShaftSpeed;
+    for (let w = 0; w < 4; w++) u[offset + a.wheelOffset + w] = this.wheelSpeeds[w]!;
+  }
+
+  /** Adım başı: sürtünme kapasiteleri ve yön bilgileri (u: adım başı hızlar). */
+  beginStep(inputs: DrivetrainInputs, u: Float64Array, offset: number): void {
+    const a = this.assembly;
+    this.engineFrictionCap = Math.max(inputs.engineFrictionCapacity, 0);
+    this.clutchCap = this.clutchCapacity(inputs.clutchPedal);
+    this.carrierSpeedFront = dotAt(a.frontCarrierRow, u, offset);
+    this.carrierSpeedRear = dotAt(a.rearCarrierRow, u, offset);
+    this.outputSpeed = dotAt(a.outputRow, u, offset);
+    this.inputSpeed = dotAt(a.inputRow, u, offset);
+  }
+
+  /** Motor torku ve viskoz kayıp: tau[offset …] += (beginStep'ten sonra). */
+  addGeneralizedForces(inputs: DrivetrainInputs, tau: Float64Array, offset: number): void {
+    const a = this.assembly;
+    tau[offset] = tau[offset]! + inputs.engineDriveTorque;
+    const visc = -this.params.gearbox.viscousDrag * this.inputSpeed;
+    for (let i = 0; i < a.n; i++) tau[offset + i] = tau[offset + i]! + a.inputRow[i]! * visc;
+  }
+
+  /**
+   * Adım sonu: çözülen hızları duruma yazar.
+   * @param lambdas Çözücü itmeleri; aktarma organı elemanları `lambdaOffset`'ten başlar.
+   */
+  readVelocities(u: Float64Array, offset: number, dt: number, lambdas: Float64Array, lambdaOffset: number): void {
+    const a = this.assembly;
+    this.engineSpeed = u[offset]!;
+    for (let w = 0; w < 4; w++) {
+      const omega = u[offset + a.wheelOffset + w]!;
       this.wheelSpeeds[w] = omega;
       this.wheelAngles[w] = this.wheelAngles[w]! + omega * dt;
     }
-    this.inputShaftSpeed = a.gear === 0 ? u[1]! : dot(a.inputRow, u);
-    this.clutchTorque = -a.solver.lambdas[a.clutchIndex]! / dt;
-    this.engineFrictionTorque = a.solver.lambdas[a.engineFrictionIndex]! / dt;
+    this.inputShaftSpeed = a.gear === 0 ? u[offset + 1]! : dotAt(a.inputRow, u, offset);
+    this.clutchTorque = -lambdas[lambdaOffset + a.clutchIndex]! / dt;
+    this.engineFrictionTorque = lambdas[lambdaOffset + a.engineFrictionIndex]! / dt;
   }
 
   /** Bütün dönen parçaların kinetik enerjisi, J (½ uᵀ M u). */
@@ -289,16 +345,19 @@ export class Drivetrain {
     else input = scale(output, ig);
 
     // ---- Kütle matrisi M = Σ J gᵀg ----
+    const rotors: Rotor[] = [
+      { name: 'engine', inertia: p.engineInertia, row: eng, axis: 'engine' },
+      { name: 'gearbox-input', inertia: p.gearbox.inputInertia, row: input, axis: 'engine' },
+      { name: 'gearbox-output', inertia: p.gearbox.outputInertia, row: output, axis: 'engine' },
+    ];
+    if (p.layout !== 'RWD') rotors.push({ name: 'front-carrier', inertia: p.frontAxle!.carrierInertia, row: frontCarrier, axis: 'axle' });
+    if (p.layout !== 'FWD') rotors.push({ name: 'rear-carrier', inertia: p.rearAxle!.carrierInertia, row: rearCarrier, axis: 'axle' });
+    for (let w = 0; w < 4; w++) rotors.push({ name: `wheel-${w}`, inertia: p.wheelInertia[w]!, row: wheel(w), axis: w as 0 | 1 | 2 | 3 });
     const M = new Float64Array(n * n);
-    const addInertia = (J: number, g: Float64Array): void => {
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) M[i * n + j] = M[i * n + j]! + J * g[i]! * g[j]!;
-    };
-    addInertia(p.engineInertia, eng);
-    addInertia(p.gearbox.inputInertia, input);
-    addInertia(p.gearbox.outputInertia, output);
-    if (p.layout !== 'RWD') addInertia(p.frontAxle!.carrierInertia, frontCarrier);
-    if (p.layout !== 'FWD') addInertia(p.rearAxle!.carrierInertia, rearCarrier);
-    for (let w = 0; w < 4; w++) addInertia(p.wheelInertia[w]!, wheel(w));
+    for (const r of rotors) {
+      const g = r.row;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) M[i * n + j] = M[i * n + j]! + r.inertia * g[i]! * g[j]!;
+    }
 
     // ---- Sürtünme elemanları ----
     const els: FrictionElement[] = [];
@@ -356,6 +415,9 @@ export class Drivetrain {
       n,
       wheelOffset: off,
       solver: new FrictionSolver(M, n, els),
+      rotors,
+      elements: els,
+      massMatrix: M,
       inputRow: input,
       frontCarrierRow: frontCarrier,
       rearCarrierRow: rearCarrier,
@@ -372,9 +434,9 @@ export class Drivetrain {
   }
 }
 
-function dot(a: Float64Array, b: Float64Array): number {
+function dotAt(row: Float64Array, u: Float64Array, offset: number): number {
   let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i]! * b[i]!;
+  for (let i = 0; i < row.length; i++) s += row[i]! * u[offset + i]!;
   return s;
 }
 function scale(a: Float64Array, s: number): Float64Array {
